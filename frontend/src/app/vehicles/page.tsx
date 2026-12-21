@@ -608,7 +608,7 @@ export default function VehiclesPage() {
                 <Input
                   value={form.vehicle_no}
                   onChange={(e) => setForm({ ...form, vehicle_no: e.target.value })}
-                  placeholder="MH04MR6328"
+                  placeholder="Enter vehicle number"
                   required
                 />
               </div>

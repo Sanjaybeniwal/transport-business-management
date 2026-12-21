@@ -26,80 +26,6 @@ from app.schemas.credit_cards import (
 
 router = APIRouter(prefix="/credit-cards", tags=["Credit Card Manager"])
 
-# Initial cards & Nov-26 snapshot imported directly from user's uploaded spreadsheet screenshot.
-SCREENSHOT_SEED_CARDS = [
-    {"card_label": "HDFC4853", "bank_name": "HDFC", "last4": "4853", "holder_name": "Sanjay", "bill_day": 12, "pay_day": 2, "is_flagged": True, "display_order": 1, "bill_amount": 2226.0, "is_paid": True, "use_value": 0.0, "cycle_tag": None},
-    {"card_label": "HDFC3955", "bank_name": "HDFC", "last4": "3955", "holder_name": "Sanjay", "bill_day": 12, "pay_day": 1, "is_flagged": False, "display_order": 2, "bill_amount": 50590.0, "is_paid": True, "use_value": 50.0, "cycle_tag": "01&21"},
-    {"card_label": "Indu2829", "bank_name": "IndusInd", "last4": "2829", "holder_name": "Sanjay", "bill_day": 15, "pay_day": 4, "is_flagged": False, "display_order": 3, "bill_amount": 41941.0, "is_paid": True, "use_value": 30.0, "cycle_tag": "15 & 03"},
-    {"card_label": "SBI5309", "bank_name": "SBI", "last4": "5309", "holder_name": "Sanjay", "bill_day": 18, "pay_day": 8, "is_flagged": True, "display_order": 4, "bill_amount": 104735.0, "is_paid": True, "use_value": 0.0, "cycle_tag": "02 &22"},
-    {"card_label": "SBI6579", "bank_name": "SBI", "last4": "6579", "holder_name": "Sanjay", "bill_day": 18, "pay_day": 8, "is_flagged": True, "display_order": 5, "bill_amount": 20832.0, "is_paid": True, "use_value": 50.0, "cycle_tag": None},
-    {"card_label": "IDFC7312", "bank_name": "IDFC", "last4": "7312", "holder_name": "Sanjay", "bill_day": 24, "pay_day": 8, "is_flagged": False, "display_order": 6, "bill_amount": 37615.0, "is_paid": True, "use_value": 15.0, "default_swap_limit": 50.0, "cycle_tag": "Swap=50"},
-    {"card_label": "Axis5749", "bank_name": "Axis", "last4": "5749", "holder_name": "Sanjay", "bill_day": 18, "pay_day": 9, "is_flagged": False, "display_order": 7, "bill_amount": 57340.0, "is_paid": True, "use_value": 20.0, "cycle_tag": "19 &07"},
-    {"card_label": "RBL7237.", "bank_name": "RBL", "last4": "7237", "holder_name": "Sanjay", "bill_day": 22, "pay_day": 11, "is_flagged": True, "display_order": 8, "bill_amount": 1769.0, "is_paid": False, "use_value": 50.0, "cycle_tag": "180401416/17"},
-    {"card_label": "RBL6965", "bank_name": "RBL", "last4": "6965", "holder_name": "Sanjay", "bill_day": 22, "pay_day": 11, "is_flagged": True, "display_order": 9, "bill_amount": 69022.0, "is_paid": False, "use_value": 0.0, "cycle_tag": None},
-    {"card_label": "ICICI9007", "bank_name": "ICICI", "last4": "9007", "holder_name": "Sanjay", "bill_day": 28, "pay_day": 15, "is_flagged": True, "display_order": 10, "bill_amount": 0.0, "is_paid": False, "use_value": 0.0, "cycle_tag": None},
-    {"card_label": "ICICI2002", "bank_name": "ICICI", "last4": "2002", "holder_name": "Sanjay", "bill_day": 5, "pay_day": 20, "is_flagged": False, "display_order": 11, "bill_amount": 30708.0, "is_paid": False, "use_value": 0.0, "cycle_tag": None},
-    {"card_label": "Yes 5642", "bank_name": "Yes Bank", "last4": "5642", "holder_name": "Sanjay", "bill_day": 5, "pay_day": 25, "is_flagged": True, "display_order": 12, "bill_amount": 0.0, "is_paid": False, "use_value": 0.0, "cycle_tag": None},
-    {"card_label": "Yes 7851", "bank_name": "Yes Bank", "last4": "7851", "holder_name": "Sanjay", "bill_day": 5, "pay_day": 25, "is_flagged": True, "display_order": 13, "bill_amount": 0.0, "is_paid": False, "use_value": 0.0, "cycle_tag": None},
-    {"card_label": "ICICI0001", "bank_name": "ICICI", "last4": "0001", "holder_name": "Sanjay", "bill_day": 12, "pay_day": 30, "is_flagged": True, "display_order": 14, "bill_amount": 0.0, "is_paid": False, "use_value": 0.0, "cycle_tag": None},
-    {"card_label": "Axis0153", "bank_name": "Axis", "last4": "0153", "holder_name": "Sanjay", "bill_day": 12, "pay_day": 30, "is_flagged": True, "display_order": 15, "bill_amount": 0.0, "is_paid": False, "use_value": 0.0, "cycle_tag": None},
-]
-
-
-async def ensure_screenshot_cards_seeded(db: AsyncIOMotorDatabase) -> None:
-    """Seed the 15 screenshot cards & Nov-26 snapshot once when collection is fresh."""
-    marker = await db.site_settings.find_one({"key": "credit_cards_seeded"})
-    if marker:
-        return
-    if await db.credit_cards.count_documents({}) > 0:
-        await db.site_settings.update_one(
-            {"key": "credit_cards_seeded"},
-            {"$set": {"key": "credit_cards_seeded", "value": True}},
-            upsert=True,
-        )
-        return
-
-    now = datetime.now(timezone.utc)
-    for row in SCREENSHOT_SEED_CARDS:
-        card_doc = {
-            "card_label": row["card_label"],
-            "bank_name": row["bank_name"],
-            "last4": row["last4"],
-            "holder_name": row["holder_name"],
-            "cycle_tag": row.get("cycle_tag"),
-            "bill_day": row["bill_day"],
-            "pay_day": row["pay_day"],
-            "credit_limit": 0.0,
-            "default_swap_limit": float(row.get("default_swap_limit") or 0.0),
-            "is_flagged": row["is_flagged"],
-            "is_active": True,
-            "display_order": row["display_order"],
-            "notes": None,
-            "created_at": now,
-            "updated_at": now,
-        }
-        res = await db.credit_cards.insert_one(card_doc)
-        bill_amt = float(row["bill_amount"])
-        is_paid = bool(row["is_paid"])
-        await db.credit_card_months.insert_one(
-            {
-                "card_id": res.inserted_id,
-                "billing_month": "2026-11",
-                "bill_amount": bill_amt,
-                "paid_amount": bill_amt if is_paid else 0.0,
-                "use_value": float(row["use_value"]),
-                "is_paid": is_paid,
-                "paid_date": "2026-12-05" if is_paid and bill_amt > 0 else None,
-                "remarks": "Imported from sheet (Nov-26)",
-                "updated_at": now,
-            }
-        )
-    await db.site_settings.update_one(
-        {"key": "credit_cards_seeded"},
-        {"$set": {"key": "credit_cards_seeded", "value": True, "updated_at": now}},
-        upsert=True,
-    )
-
 
 def _serialize_tx(doc: dict) -> CreditCardTxOut:
     return CreditCardTxOut(
@@ -146,7 +72,6 @@ async def get_credit_card_alerts(
     db: AsyncIOMotorDatabase = Depends(get_database),
 ) -> List[CreditCardAlertItem]:
     """Return 2-day advance alerts for upcoming Bill Dates, Pay Dates & unpaid overdue bills."""
-    await ensure_screenshot_cards_seeded(db)
     ref_date = _parse_ref_date(as_of_date)
     current_ym = ref_date.strftime("%Y-%m")
     target_ym = billing_month or current_ym
@@ -293,7 +218,6 @@ async def list_credit_cards(
     db: AsyncIOMotorDatabase = Depends(get_database),
 ) -> CreditCardBoardResponse:
     """List all credit cards for the chosen billing month with search, totals, & 2-day alerts."""
-    await ensure_screenshot_cards_seeded(db)
     ref_date = _parse_ref_date(as_of_date)
     current_ym = ref_date.strftime("%Y-%m")
 
@@ -302,7 +226,7 @@ async def list_credit_cards(
     available_months = sorted(avail_set, reverse=True)
 
     selected_month = billing_month or (
-        "2026-11" if (current_ym not in distinct_months and "2026-11" in distinct_months) else current_ym
+        available_months[0] if (current_ym not in distinct_months and distinct_months) else current_ym
     )
 
     cards = (

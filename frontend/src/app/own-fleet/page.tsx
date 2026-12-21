@@ -92,7 +92,7 @@ export default function OwnFleetPage() {
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [transporters, setTransporters] = useState<Party[]>([]);
-  const [selectedVehicle, setSelectedVehicle] = useState("MH04MR6328");
+  const [selectedVehicle, setSelectedVehicle] = useState("");
   const [fy, setFy] = useState("2026-27");
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"trips" | "cycles" | "expenses">("trips");
@@ -396,14 +396,13 @@ export default function OwnFleetPage() {
               }}
             >
               <SelectTrigger className="w-44 bg-white font-semibold">
-                <SelectValue />
+                <SelectValue placeholder="Select vehicle" />
               </SelectTrigger>
               <SelectContent>
                 {vehicles.length === 0 ? (
-                  <>
-                    <SelectItem value="MH04MR6328">MH04MR6328</SelectItem>
-                    <SelectItem value="MH04NJ4524">MH04NJ4524</SelectItem>
-                  </>
+                  <SelectItem value="NONE" disabled>
+                    No owned commercial vehicles
+                  </SelectItem>
                 ) : (
                   vehicles.map((v) => (
                     <SelectItem key={v.id} value={v.vehicle_no}>
@@ -957,7 +956,7 @@ export default function OwnFleetPage() {
                     setTripForm((prev) => ({ ...prev, transporter_name: val }))
                   }
                   options={toPartyOptions(transporters)}
-                  placeholder="Baba Jasnath / SKCM GGN"
+                  placeholder="Select or type transporter"
                   required
                 />
                 <PartyAutoInfo

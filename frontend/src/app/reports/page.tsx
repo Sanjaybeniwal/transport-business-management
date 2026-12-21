@@ -54,7 +54,7 @@ export default function ReportsPage() {
 
   const [outSide, setOutSide] = useState("PARTY_RECEIVABLE");
   const [outParty, setOutParty] = useState("");
-  const [pnlVeh, setPnlVeh] = useState("MH04MR6328");
+  const [pnlVeh, setPnlVeh] = useState("");
   const [pumpId, setPumpId] = useState("");
 
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -294,7 +294,7 @@ export default function ReportsPage() {
               <div>
                 <Label className="text-xs">Party Name Filter (Optional)</Label>
                 <Input
-                  placeholder="e.g. SKCM GGN"
+                  placeholder="Enter party name"
                   value={outParty}
                   onChange={(e) => setOutParty(e.target.value)}
                 />
@@ -335,14 +335,13 @@ export default function ReportsPage() {
                 <Label className="text-xs">Owned Vehicle</Label>
                 <Select value={pnlVeh} onValueChange={(v) => v && setPnlVeh(v)}>
                   <SelectTrigger className="w-full">
-                    <SelectValue />
+                    <SelectValue placeholder="Select owned vehicle" />
                   </SelectTrigger>
                   <SelectContent>
                     {vehicles.length === 0 ? (
-                      <>
-                        <SelectItem value="MH04MR6328">MH04MR6328</SelectItem>
-                        <SelectItem value="MH04NJ4524">MH04NJ4524</SelectItem>
-                      </>
+                      <SelectItem value="NONE" disabled>
+                        No owned commercial vehicles
+                      </SelectItem>
                     ) : (
                       vehicles.map((v) => (
                         <SelectItem key={v.id} value={v.vehicle_no}>
@@ -356,6 +355,7 @@ export default function ReportsPage() {
               <Button
                 variant="outline"
                 className="w-full"
+                disabled={!pnlVeh}
                 onClick={() =>
                   runDownload(
                     `/reports/pdf/vehicle-pnl?vehicle_no=${encodeURIComponent(

@@ -54,7 +54,7 @@ class CreditCardCreate(BaseModel):
     card_label: str = Field(min_length=2, max_length=32)
     bank_name: str = Field(min_length=2, max_length=40)
     last4: str = Field(min_length=1, max_length=8)
-    holder_name: str = Field(default="Sanjay", min_length=1, max_length=60)
+    holder_name: str = Field(default="", max_length=60)
     cycle_tag: Optional[str] = Field(default=None, max_length=40)
     bill_day: int = Field(ge=1, le=31)
     pay_day: int = Field(ge=1, le=31)
@@ -252,7 +252,7 @@ def build_credit_card_out(
         card_label=card_doc["card_label"],
         bank_name=card_doc["bank_name"],
         last4=card_doc["last4"],
-        holder_name=card_doc.get("holder_name", "Sanjay"),
+        holder_name=card_doc.get("holder_name", ""),
         cycle_tag=card_doc.get("cycle_tag"),
         bill_day=bill_day,
         pay_day=pay_day,

@@ -1,0 +1,110 @@
+name: Build and Deploy TBMS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    name: Build Frontend & Deploy to EC2
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build Next.js frontend
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL || '/api/v1' }}
+        run: npm run build
+
+      - name: Package standalone frontend artifact
+        run: |
+          rm -rf frontend-dist
+          mkdir -p frontend-dist/.next/static
+          cp -a frontend/.next/standalone/. frontend-dist/
+          cp -a frontend/.next/static/. frontend-dist/.next/static/
+          if [ -d frontend/public ]; then
+            cp -a frontend/public frontend-dist/public
+          fi
+
+      - name: Deploy build and backend to server via SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          DEPLOY_PATH: /var/www/transport-management-system
+        run: |
+          if [ -z "$EC2_HOST" ] || [ -z "$EC2_USER" ] || [ -z "$EC2_SSH_KEY" ]; then
+            echo "Missing required secrets: EC2_HOST, EC2_USER, or EC2_SSH_KEY"
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+          SSH_CMD="ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes"
+
+          $SSH_CMD "$EC2_USER@$EC2_HOST" "mkdir -p $DEPLOY_PATH/frontend $DEPLOY_PATH/backend/uploads/pump_qr $DEPLOY_PATH/scripts"
+
+          rsync -az --delete -e "$SSH_CMD" \
+            frontend-dist/ "$EC2_USER@$EC2_HOST:$DEPLOY_PATH/frontend/"
+
+          rsync -az --delete -e "$SSH_CMD" \
+            --exclude 'venv/' \
+            --exclude '.env' \
+            --exclude 'uploads/' \
+            --exclude '__pycache__/' \
+            --exclude '.pytest_cache/' \
+            backend/ "$EC2_USER@$EC2_HOST:$DEPLOY_PATH/backend/"
+
+          rsync -az --delete -e "$SSH_CMD" \
+            scripts/ "$EC2_USER@$EC2_HOST:$DEPLOY_PATH/scripts/"
+
+          $SSH_CMD "$EC2_USER@$EC2_HOST" bash -s <<'EOF'
+            set -e
+            DEPLOY_PATH="/var/www/transport-management-system"
+            cd "$DEPLOY_PATH/backend"
+
+            if [ ! -d venv ]; then
+              python3 -m venv venv
+            fi
+
+            REQ_HASH=$(sha256sum requirements.txt | awk '{print $1}')
+            OLD_HASH=$(cat venv/.req_hash 2>/dev/null || true)
+            if [ "$REQ_HASH" != "$OLD_HASH" ]; then
+              ./venv/bin/pip install --upgrade pip -q
+              ./venv/bin/pip install -r requirements.txt -q
+              echo "$REQ_HASH" > venv/.req_hash
+            fi
+
+            sudo systemctl restart tbms-backend
+            sudo systemctl restart tbms-frontend
+
+            for i in $(seq 1 15); do
+              if curl -sf http://127.0.0.1/api/v1/health >/dev/null && curl -sf -o /dev/null http://127.0.0.1/; then
+                echo "Deployment healthy!"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Health check failed after restart"
+            sudo systemctl status tbms-backend tbms-frontend --no-pager || true
+            exit 1
+          EOF

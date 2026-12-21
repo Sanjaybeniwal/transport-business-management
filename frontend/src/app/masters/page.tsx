@@ -775,7 +775,7 @@ export default function MastersPage() {
               <Input
                 value={partyForm.name}
                 onChange={(e) => setPartyForm({ ...partyForm, name: e.target.value })}
-                placeholder="SKCM GGN"
+                placeholder="Enter party name"
                 required
               />
             </div>

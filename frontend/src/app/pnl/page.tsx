@@ -61,7 +61,7 @@ export default function PnLPage() {
   );
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [selectedVehicle, setSelectedVehicle] = useState("MH04MR6328");
+  const [selectedVehicle, setSelectedVehicle] = useState("");
   const [fy, setFy] = useState("2026-27");
   const [pnl, setPnl] = useState<VehiclePnLResponse | null>(null);
 
@@ -171,14 +171,13 @@ export default function PnLPage() {
               onValueChange={(v) => v && setSelectedVehicle(v)}
             >
               <SelectTrigger className="w-44 bg-white font-semibold">
-                <SelectValue />
+                <SelectValue placeholder="Select vehicle" />
               </SelectTrigger>
               <SelectContent>
                 {vehicles.length === 0 ? (
-                  <>
-                    <SelectItem value="MH04MR6328">MH04MR6328</SelectItem>
-                    <SelectItem value="MH04NJ4524">MH04NJ4524</SelectItem>
-                  </>
+                  <SelectItem value="NONE" disabled>
+                    No owned commercial vehicles
+                  </SelectItem>
                 ) : (
                   vehicles.map((v) => (
                     <SelectItem key={v.id} value={v.vehicle_no}>

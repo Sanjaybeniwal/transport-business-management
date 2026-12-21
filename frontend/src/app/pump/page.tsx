@@ -782,7 +782,7 @@ export default function PumpPage() {
                         setTxForm((prev) => ({ ...prev, vehicle_no: val }))
                       }
                       options={toVehicleOptions(vehicles)}
-                      placeholder="MH04LY6544"
+                      placeholder="Enter vehicle number"
                       required
                     />
                     <VehicleAutoInfo vehicle={matchedPumpVehicle} />

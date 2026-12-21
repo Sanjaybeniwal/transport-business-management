@@ -152,7 +152,7 @@ export default function CreditCardsPage() {
     card_label: "",
     bank_name: "",
     last4: "",
-    holder_name: "Sanjay",
+    holder_name: "",
     cycle_tag: "",
     bill_day: "12",
     pay_day: "1",
@@ -237,7 +237,7 @@ export default function CreditCardsPage() {
       card_label: "",
       bank_name: "",
       last4: "",
-      holder_name: "Sanjay",
+      holder_name: "",
       cycle_tag: "",
       bill_day: "15",
       pay_day: "5",
@@ -285,7 +285,7 @@ export default function CreditCardsPage() {
         card_label: cardForm.card_label.trim(),
         bank_name: cardForm.bank_name.trim(),
         last4: cardForm.last4.trim(),
-        holder_name: cardForm.holder_name.trim() || "Sanjay",
+        holder_name: cardForm.holder_name.trim(),
         cycle_tag: cardForm.cycle_tag.trim() || null,
         bill_day: Number(cardForm.bill_day),
         pay_day: Number(cardForm.pay_day),
@@ -1196,7 +1196,7 @@ export default function CreditCardsPage() {
                   required
                   value={cardForm.card_label}
                   onChange={(e) => setCardForm({ ...cardForm, card_label: e.target.value })}
-                  placeholder="e.g. HDFC4853"
+                  placeholder="e.g. Card 1234"
                 />
               </div>
               <div>
@@ -1205,7 +1205,7 @@ export default function CreditCardsPage() {
                   required
                   value={cardForm.bank_name}
                   onChange={(e) => setCardForm({ ...cardForm, bank_name: e.target.value })}
-                  placeholder="e.g. HDFC, SBI, ICICI"
+                  placeholder="Enter bank name"
                 />
               </div>
               <div>
@@ -1214,7 +1214,7 @@ export default function CreditCardsPage() {
                   required
                   value={cardForm.last4}
                   onChange={(e) => setCardForm({ ...cardForm, last4: e.target.value })}
-                  placeholder="4853"
+                  placeholder="Last 4 digits"
                 />
               </div>
               <div>

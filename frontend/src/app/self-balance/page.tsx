@@ -209,7 +209,7 @@ export default function SelfBalancePage() {
               onClick={() => {
                 setAddForm({
                   trip_date: new Date().toISOString().slice(0, 10),
-                  vehicle_no: "MH04MR6328",
+                  vehicle_no: vehicles[0]?.vehicle_no || "",
                   from_location: "",
                   to_location: "",
                   transporter_name: "",
@@ -470,7 +470,7 @@ export default function SelfBalancePage() {
                     setAddForm((prev) => ({ ...prev, vehicle_no: val }))
                   }
                   options={toVehicleOptions(vehicles)}
-                  placeholder="MH04MR6328"
+                  placeholder="Enter vehicle number"
                   required
                 />
                 <VehicleAutoInfo
@@ -507,7 +507,7 @@ export default function SelfBalancePage() {
                     setAddForm((prev) => ({ ...prev, transporter_name: val }))
                   }
                   options={toPartyOptions(transporters)}
-                  placeholder="Baba Jasnath / SKCM GGN"
+                  placeholder="Enter transporter name"
                   required
                 />
                 <PartyAutoInfo

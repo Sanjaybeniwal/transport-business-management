@@ -1322,7 +1322,7 @@ export default function BrokeragePage() {
                       };
                     });
                   }}
-                  placeholder="MH04MR3027"
+                  placeholder="Enter vehicle number"
                   required
                 />
                 <VehicleAutoInfo vehicle={matchedVehicle} />
@@ -1376,7 +1376,7 @@ export default function BrokeragePage() {
                   onChange={(e) =>
                     setTripForm({ ...tripForm, from_location: e.target.value })
                   }
-                  placeholder="Sohna"
+                  placeholder="Enter origin city"
                   required
                 />
               </div>
@@ -1387,7 +1387,7 @@ export default function BrokeragePage() {
                   onChange={(e) =>
                     setTripForm({ ...tripForm, to_location: e.target.value })
                   }
-                  placeholder="Kandiwali"
+                  placeholder="Enter destination city"
                   required
                 />
               </div>
@@ -1410,7 +1410,7 @@ export default function BrokeragePage() {
                           : prev.party_mamul,
                     }));
                   }}
-                  placeholder="SKCM GGN"
+                  placeholder="Enter transporter name"
                   required
                 />
                 <PartyAutoInfo party={matchedTransporter} labelPrefix="Transporter" />
