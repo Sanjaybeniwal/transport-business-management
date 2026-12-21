@@ -1,0 +1,49 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.local
+.env.*.local
+*.pem
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node / Next.js / Frontend
+node_modules/
+/.pnp
+.pnp.*
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.vercel
+
+# Runtime uploads & local databases
+backend/uploads/
+*.db
+*.sqlite
+*.sqlite3
+*.log
