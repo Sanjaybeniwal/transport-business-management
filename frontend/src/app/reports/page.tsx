@@ -200,9 +200,9 @@ export default function ReportsPage() {
                 Export Complete Excel Workbook (.xlsx)
               </CardTitle>
               <CardDescription>
-                Download either the exact 8-sheet BUTS 2026-27 backup workbook
+                Download either the exact 8-sheet Beniwal Logistics 2026-27 backup workbook
                 (100% compatible with Excel Import for safe keeping) or the compact
-                TBMS summary workbook.
+                summary workbook.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2.5">
@@ -213,12 +213,12 @@ export default function ReportsPage() {
                     `/reports/export-excel?financial_year=${encodeURIComponent(
                       fy
                     )}&format=buts`,
-                    `BUTS_${fy}_Backup.xlsx`
+                    `Beniwal_Logistics_${fy}_Backup.xlsx`
                   )
                 }
               >
                 <Download className="mr-2 h-4 w-4" />
-                Download BUTS-Format Backup (.xlsx)
+                Download Full Backup (.xlsx)
               </Button>
               <Button
                 variant="outline"
@@ -226,7 +226,7 @@ export default function ReportsPage() {
                 onClick={() =>
                   runDownload(
                     `/reports/export-excel?financial_year=${encodeURIComponent(fy)}`,
-                    `BUTS_TBMS_${fy}.xlsx`
+                    `Beniwal_Logistics_${fy}.xlsx`
                   )
                 }
               >
@@ -244,7 +244,7 @@ export default function ReportsPage() {
                 Import Excel Workbook (.xlsx)
               </CardTitle>
               <CardDescription>
-                Migrate BUTS 2026-27.xlsx sheets into MongoDB with automatic anomaly
+                Migrate your 2026-27 Excel workbook sheets into MongoDB with automatic anomaly
                 checks (filters 12/30/1899 dates &amp; parses multi-tranche formulas).
               </CardDescription>
             </CardHeader>
@@ -571,7 +571,7 @@ export default function ReportsPage() {
             </DialogTitle>
             <DialogDescription>
               This permanently deletes all imported &amp; operational records
-              (brokerage trips, own-fleet trips, cycles, expenses, FY baselines,
+              (brokerage trips, own-fleet trips, expenses, FY baselines,
               fuel pumps &amp; diesel transactions, self vehicle balances,
               vehicles, parties, drivers, and routes) so you can upload a fresh
               Excel workbook. User logins and website settings are preserved.

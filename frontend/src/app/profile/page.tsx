@@ -303,8 +303,7 @@ export default function ProfilePage() {
                     KM Fair Charge Configuration (₹ / km)
                   </CardTitle>
                   <CardDescription>
-                    Controls Driver Settlement KM* calculation for new &amp;
-                    future round-trip cycles.
+                    Controls KM Fair Charge applied on effective dates for owned vehicles.
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
@@ -326,7 +325,7 @@ export default function ProfilePage() {
                 <div>
                   <strong>Future-Only Policy:</strong> Any change saved here
                   applies <strong>only from the selected Effective From date</strong>{" "}
-                  onward. Past trips and historical round-trip cycles keep their
+                  onward. Past trips and historical vehicle records keep their
                   original KM rate and totals untouched.
                 </div>
               </div>

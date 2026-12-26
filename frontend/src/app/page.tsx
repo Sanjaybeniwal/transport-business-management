@@ -28,7 +28,7 @@ import { Label } from "@/components/ui/label";
 
 const FALLBACK_SETTINGS: WebsiteSettings = {
   company_name: "Beniwal Logistics",
-  short_name: "BUTS",
+  short_name: "Beniwal Logistics",
   domain: "beniwallogistics.com",
   tagline: "Pan-India Full Truckload, Port Container & Dedicated Fleet Solutions",
   hero_badge: "beniwallogistics.com • Western Ports ↔ North India",
@@ -39,7 +39,7 @@ const FALLBACK_SETTINGS: WebsiteSettings = {
   secondary_cta_label: "Call Dispatch",
   about_title: "Direct Accountability from Loading Point to Unloading POD",
   about_description:
-    "Operating under BUTS (Beniwal United Transport Service), our dispatch desks in Bhiwandi/Mumbai and Delhi NCR coordinate daily commercial placements for factories, freight forwarders, and distributors.",
+    "Operating as Beniwal Logistics, our dispatch desks in Bhiwandi/Mumbai and Delhi NCR coordinate daily commercial placements for factories, freight forwarders, and distributors.",
   phone: "+91 98200 00000",
   whatsapp: "+91 98200 00000",
   email: "dispatch@beniwallogistics.com",

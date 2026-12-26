@@ -170,9 +170,8 @@ def test_excel_import_export_and_all_pdfs(client: TestClient):
     assert p2.status_code == 200
     assert p2.content.startswith(b"%PDF-")
 
-    # PDF 3: Driver Cycle Slip
-    cycles = client.get("/api/v1/own-fleet/cycles?vehicle_no=MH04MR6328", headers=headers).json()
-    p3 = client.get(f"/api/v1/reports/pdf/driver-cycle/{cycles[0]['id']}", headers=headers)
+    # PDF 3: Driver Report (Monthly & Trip-Based)
+    p3 = client.get("/api/v1/reports/pdf/driver-report?mode=monthly&financial_year=2026-27", headers=headers)
     assert p3.status_code == 200
     assert p3.content.startswith(b"%PDF-")
 

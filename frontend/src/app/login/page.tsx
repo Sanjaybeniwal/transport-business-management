@@ -50,7 +50,7 @@ export default function LoginPage() {
             <Truck className="h-6 w-6" />
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight text-slate-900">
-            BUTS Transport Management
+            Beniwal Logistics ERP
           </CardTitle>
           <CardDescription className="text-slate-500">
             Sign in to access brokerage ledgers, own-fleet trips, pump accounts,

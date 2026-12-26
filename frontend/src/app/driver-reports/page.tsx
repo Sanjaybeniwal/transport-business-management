@@ -161,9 +161,8 @@ export default function DriverReportsPage() {
               Driver Reports (Monthly &amp; Trip-Based)
             </h1>
             <p className="text-sm text-slate-500">
-              Fetch driver performance, route advances, KM* allowances, diesel
-              deductions, bhatta adjustments, and net settlements month-wise or
-              trip-wise.
+              Fetch driver performance, freight fairs, route advances, Uria &amp; Toll
+              expenses month-wise or trip-wise.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -202,7 +201,7 @@ export default function DriverReportsPage() {
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
                 <Input
-                  placeholder="Driver, route, cycle, S.No..."
+                  placeholder="Driver, route, S.No..."
                   className="bg-white pl-8"
                   value={search}
                   onChange={(e) => {
@@ -336,7 +335,7 @@ export default function DriverReportsPage() {
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                   <Route className="h-3.5 w-3.5 text-blue-600" />
-                  Trips &amp; Round-Trip Cycles
+                  Trips &amp; Active Months
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -344,25 +343,7 @@ export default function DriverReportsPage() {
                   {summary.trip_count} trips
                 </div>
                 <p className="text-xs text-slate-500">
-                  {summary.cycle_count} cycles • {summary.months_count} active
-                  month(s)
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                  <Calendar className="h-3.5 w-3.5 text-amber-600" />
-                  Total Odometer &amp; KM*
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-slate-900">
-                  {summary.total_km.toLocaleString("en-IN")} km
-                </div>
-                <p className="text-xs text-slate-500">
-                  KM* Allowance {fmtINR(summary.km_amount)}
+                  Across {summary.months_count} active month(s)
                 </p>
               </CardContent>
             </Card>
@@ -371,12 +352,27 @@ export default function DriverReportsPage() {
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                   <Wallet className="h-3.5 w-3.5 text-indigo-600" />
-                  Route Advances (Dr Adv / Uria / Toll)
+                  Driver Route Advances
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-indigo-700">
                   {fmtINR(summary.dr_advance_total)}
+                </div>
+                <p className="text-xs text-slate-500">Total Dr Advances issued</p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                  <Calendar className="h-3.5 w-3.5 text-amber-600" />
+                  Uria &amp; Toll Expenses
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-amber-700">
+                  {fmtINR(summary.uria_total + summary.toll_ext_total)}
                 </div>
                 <p className="text-xs text-slate-500">
                   Uria {fmtINR(summary.uria_total)} • Toll{" "}
@@ -389,16 +385,15 @@ export default function DriverReportsPage() {
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                   <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
-                  Net Driver +/- Settlement
+                  Monthly Salary Ref
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-emerald-700">
-                  {fmtINR(summary.driver_settlement_total)}
+                  {fmtINR(summary.monthly_salary_total)}
                 </div>
                 <p className="text-xs text-slate-500">
-                  Diesel -{fmtINR(summary.diesel_deduction_total)} • Bhatta +
-                  {fmtINR(summary.adjustment_total)}
+                  Combined assigned driver salaries
                 </p>
               </CardContent>
             </Card>
@@ -440,14 +435,11 @@ export default function DriverReportsPage() {
                       <TableHead>Month</TableHead>
                       <TableHead>Vehicle</TableHead>
                       <TableHead>Assigned Driver</TableHead>
+                      <TableHead className="text-right">Salary</TableHead>
                       <TableHead className="text-right">Trips</TableHead>
-                      <TableHead className="text-right">Cycles</TableHead>
-                      <TableHead className="text-right">KM</TableHead>
-                      <TableHead className="text-right">KM*</TableHead>
                       <TableHead className="text-right">Dr Adv</TableHead>
-                      <TableHead className="text-right">Diesel (-)</TableHead>
-                      <TableHead className="text-right">Bhatta (+)</TableHead>
-                      <TableHead className="text-right">Driver +/-</TableHead>
+                      <TableHead className="text-right">Uria</TableHead>
+                      <TableHead className="text-right">Toll &amp; Ext</TableHead>
                       <TableHead className="text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -469,31 +461,19 @@ export default function DriverReportsPage() {
                               {m.driver_phone}
                             </div>
                           )}
-                          {m.monthly_salary > 0 && (
-                            <div className="text-[11px] text-emerald-700">
-                              Salary: {fmtINR(m.monthly_salary)}/mo
-                            </div>
-                          )}
+                        </TableCell>
+                        <TableCell className="text-right text-emerald-700">
+                          {m.monthly_salary > 0 ? `${fmtINR(m.monthly_salary)}/mo` : "—"}
                         </TableCell>
                         <TableCell className="text-right">{m.trip_count}</TableCell>
-                        <TableCell className="text-right">{m.cycle_count}</TableCell>
-                        <TableCell className="text-right">
-                          {m.total_km.toLocaleString("en-IN")}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {fmtINR(m.km_amount)}
-                        </TableCell>
                         <TableCell className="text-right">
                           {fmtINR(m.dr_advance_total)}
                         </TableCell>
-                        <TableCell className="text-right text-red-700">
-                          {fmtINR(m.diesel_deduction)}
+                        <TableCell className="text-right">
+                          {fmtINR(m.uria_total)}
                         </TableCell>
-                        <TableCell className="text-right text-emerald-700">
-                          {fmtINR(m.adjustment_amount)}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold text-slate-950">
-                          {fmtINR(m.driver_settlement_amount)}
+                        <TableCell className="text-right">
+                          {fmtINR(m.toll_ext_total)}
                         </TableCell>
                         <TableCell className="text-right">
                           <Button
@@ -514,7 +494,7 @@ export default function DriverReportsPage() {
                     {(report?.monthly_rows.length ?? 0) === 0 && (
                       <TableRow>
                         <TableCell
-                          colSpan={12}
+                          colSpan={9}
                           className="py-8 text-center text-sm text-slate-500"
                         >
                           No driver trips found for the selected filters.
@@ -535,9 +515,7 @@ export default function DriverReportsPage() {
                   Trip-Based Driver Ledger {fetching ? "(Loading...)" : ""}
                 </CardTitle>
                 <CardDescription>
-                  Every trip with driver route advances, Uria/Toll, and round-trip
-                  cycle settlement (shown on each cycle&apos;s closing leg so totals
-                  never double-count).
+                  Every trip with freight fair, driver route advances, Uria, and Toll &amp; Ext.
                 </CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto">
@@ -548,14 +526,10 @@ export default function DriverReportsPage() {
                       <TableHead>Date</TableHead>
                       <TableHead>Vehicle / Driver</TableHead>
                       <TableHead>Route</TableHead>
+                      <TableHead className="text-right">Fair</TableHead>
                       <TableHead className="text-right">Dr Advance</TableHead>
                       <TableHead className="text-right">Uria</TableHead>
                       <TableHead className="text-right">Toll &amp; Ext</TableHead>
-                      <TableHead>Cycle</TableHead>
-                      <TableHead className="text-right">KM*</TableHead>
-                      <TableHead className="text-right">Diesel</TableHead>
-                      <TableHead className="text-right">Bhatta</TableHead>
-                      <TableHead className="text-right">Driver +/-</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -579,6 +553,9 @@ export default function DriverReportsPage() {
                             {tr.transporter_name}
                           </div>
                         </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {fmtINR(tr.fair)}
+                        </TableCell>
                         <TableCell className="text-right">
                           {fmtINR(tr.dr_advance_total)}
                         </TableCell>
@@ -588,53 +565,12 @@ export default function DriverReportsPage() {
                         <TableCell className="text-right">
                           {tr.toll_ext > 0 ? fmtINR(tr.toll_ext) : "—"}
                         </TableCell>
-                        <TableCell>
-                          {tr.cycle_label ? (
-                            <Badge variant="outline">{tr.cycle_label}</Badge>
-                          ) : (
-                            "—"
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {tr.cycle_km_amount > 0 ? fmtINR(tr.cycle_km_amount) : "—"}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {tr.cycle_diesel_deduction > 0
-                            ? fmtINR(tr.cycle_diesel_deduction)
-                            : "—"}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {tr.cycle_adjustment_amount !== 0
-                            ? fmtINR(tr.cycle_adjustment_amount)
-                            : "—"}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold">
-                          {tr.cycle_driver_settlement !== null &&
-                          tr.cycle_driver_settlement !== undefined ? (
-                            <div>
-                              <span className="text-emerald-700">
-                                {fmtINR(tr.cycle_driver_settlement)}
-                              </span>
-                              {tr.settlement_note && (
-                                <div className="text-[11px] font-normal text-slate-500">
-                                  {tr.settlement_note}
-                                </div>
-                              )}
-                            </div>
-                          ) : tr.cycle_label ? (
-                            <span className="text-xs font-normal text-slate-400">
-                              in {tr.cycle_label}
-                            </span>
-                          ) : (
-                            "—"
-                          )}
-                        </TableCell>
                       </TableRow>
                     ))}
                     {(report?.trip_rows.length ?? 0) === 0 && (
                       <TableRow>
                         <TableCell
-                          colSpan={12}
+                          colSpan={8}
                           className="py-8 text-center text-sm text-slate-500"
                         >
                           No trips match the selected filters.

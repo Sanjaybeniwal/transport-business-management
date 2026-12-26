@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Beniwal Logistics | Road Freight & Fleet Solutions",
   description:
-    "Pan-India Full Truckload (FTL), JNPT & port container logistics, and dedicated commercial fleet transport by Beniwal Logistics (BUTS).",
+    "Pan-India Full Truckload (FTL), JNPT & port container logistics, and dedicated commercial fleet transport by Beniwal Logistics.",
 };
 
 export default function RootLayout({

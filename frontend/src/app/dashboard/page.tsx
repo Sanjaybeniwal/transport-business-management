@@ -54,8 +54,8 @@ const QUICK_MODULES = [
   },
   {
     href: "/own-fleet",
-    label: "Own Fleet & Cycles",
-    desc: "Trip register, round-trip KM* & Driver +/- settlements, EMI & overhead expenses.",
+    label: "Own Fleet & Expenses",
+    desc: "Trip register, driver route advances, EMI & overhead expenses, and vehicle P&L.",
     icon: Truck,
   },
   {

@@ -596,28 +596,6 @@ export interface OwnTrip {
   uria: number;
   toll_ext: number;
   trip_profit_loss: number;
-  round_trip_cycle_id?: string | null;
-  cycle_label?: string | null;
-}
-
-export interface RoundTripCycle {
-  id: string;
-  vehicle_no: string;
-  financial_year: string;
-  cycle_label: string;
-  trip_ids: string[];
-  trip_s_nos: number[];
-  start_km: number;
-  end_km: number;
-  total_km: number;
-  km_rate: number;
-  km_amount: number;
-  diesel_deduction: number;
-  adjustment_amount: number;
-  driver_settlement_amount: number;
-  settlement_note?: string | null;
-  paid_amount?: number | null;
-  paid_date?: string | null;
 }
 
 export interface VehicleExpense {
@@ -706,36 +684,6 @@ export async function addDrAdvanceApi(
   payload: { amount: number; pay_date?: string | null; notes?: string | null }
 ): Promise<OwnTrip> {
   return apiFetch<OwnTrip>(`/own-fleet/trips/${tripId}/dr-advances`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function listCyclesApi(
-  vehicleNo?: string,
-  financialYear = "2026-27",
-  search?: string
-): Promise<RoundTripCycle[]> {
-  const qs = new URLSearchParams();
-  if (vehicleNo) qs.set("vehicle_no", vehicleNo);
-  if (financialYear) qs.set("financial_year", financialYear);
-  if (search && search.trim()) qs.set("search", search.trim());
-  return apiFetch<RoundTripCycle[]>(`/own-fleet/cycles?${qs.toString()}`);
-}
-
-export async function createCycleApi(payload: {
-  vehicle_no: string;
-  financial_year: string;
-  cycle_label: string;
-  trip_ids: string[];
-  start_km: number;
-  end_km: number;
-  km_rate?: number | null;
-  diesel_deduction: number;
-  adjustment_amount: number;
-  settlement_note?: string | null;
-}): Promise<RoundTripCycle> {
-  return apiFetch<RoundTripCycle>("/own-fleet/cycles", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -1360,7 +1308,6 @@ export function downloadManagerExportApi(
   module:
     | "brokerage"
     | "own_trips"
-    | "own_cycles"
     | "own_expenses"
     | "pump"
     | "self_balance"

@@ -154,31 +154,6 @@ def test_own_trips_cycles_expenses_and_pnl(client: TestClient):
     assert dr_res.json()["dr_advance_total"] == 28450
     assert dr_res.json()["trip_profit_loss"] == 22550
 
-    # Group Trip 1 & Trip 2 into Round-Trip Cycle 15=95
-    # Start 97865, End 101567 -> Total KM 3702, KM* = 66636
-    # Driver +/- = 66636 - 53060 + 6615 = 20191
-    c_res = client.post(
-        "/api/v1/own-fleet/cycles",
-        headers=headers,
-        json={
-            "vehicle_no": "MH04MR6328",
-            "financial_year": "2026-27",
-            "cycle_label": "15=95",
-            "trip_ids": [t1["id"], t2["id"]],
-            "start_km": 97865,
-            "end_km": 101567,
-            "diesel_deduction": 53060,
-            "adjustment_amount": 6615,
-            "settlement_note": "19000 pay at 28/10/26",
-        },
-    )
-    assert c_res.status_code == 201
-    cycle = c_res.json()
-    assert cycle["total_km"] == 3702
-    assert cycle["km_amount"] == 66636
-    assert cycle["driver_settlement_amount"] == 20191
-    assert cycle["trip_s_nos"] == [53, 54]
-
     # Record EMI (48264) & Insurance overhead (49000) separately
     e1 = client.post(
         "/api/v1/own-fleet/expenses",
@@ -253,17 +228,16 @@ def test_own_trips_cycles_expenses_and_pnl(client: TestClient):
     ).json()
     fy26 = pnl["selected_fy"]
     # Trip P&L: 36700 + 22550 = 59250
-    # Net P&L: 59250 - 48264 (EMI) - 20191 (Driver +/-) - 49000 (Insurance) = -58205
+    # Net P&L: 59250 - 48264 (EMI) - 49000 (Insurance) = -38014
     assert fy26["trip_profit_loss_total"] == 59250
     assert fy26["emi_total"] == 48264
     assert fy26["emi_count"] == 1
-    assert fy26["driver_plus_minus_total"] == 20191
     assert fy26["overheads_total"] == 49000
-    assert fy26["net_profit_loss"] == -58205
+    assert fy26["net_profit_loss"] == -38014
 
     till = pnl["till_today"]
     assert till["emi_count"] == 6  # 5 baseline + 1 live
-    assert till["net_profit_loss"] == round(37811 - 58205, 2)
+    assert till["net_profit_loss"] == round(37811 - 38014, 2)
 
     # Create a driver and assign to MH04MR6328, then fetch Monthly & Trip-Based Driver Report
     drv_res = client.post(
@@ -287,19 +261,16 @@ def test_own_trips_cycles_expenses_and_pnl(client: TestClient):
     assert dr_rep.status_code == 200
     body = dr_rep.json()
     assert body["summary"]["trip_count"] == 2
-    assert body["summary"]["cycle_count"] == 1
-    assert body["summary"]["driver_settlement_total"] == 20191
+    assert body["summary"]["dr_advance_total"] == 28450
     assert len(body["monthly_rows"]) == 1
     m_row = body["monthly_rows"][0]
     assert m_row["month"] == "2026-10"
     assert m_row["driver_name"] == "Raju Driver"
     assert m_row["monthly_salary"] == 22000
-    assert m_row["driver_settlement_amount"] == 20191
+    assert m_row["dr_advance_total"] == 28450
 
-    # Trip-based view orders newest trip first (#54 then #53) and attaches settlement to closing trip #54 only
+    # Trip-based view orders newest trip first (#54 then #53)
     assert [t["s_no"] for t in body["trip_rows"]] == [54, 53]
-    assert body["trip_rows"][0]["cycle_driver_settlement"] == 20191
-    assert body["trip_rows"][1]["cycle_driver_settlement"] is None
 
     # Filter by specific month + download PDF (monthly/trip) & Excel
     by_m = client.get(

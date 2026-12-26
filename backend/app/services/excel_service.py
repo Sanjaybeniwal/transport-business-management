@@ -1554,17 +1554,9 @@ def export_driver_report_bytes(report: dict) -> bytes:
             "Driver Phone",
             "Monthly Salary",
             "Trips",
-            "Cycles",
-            "Total KM",
-            "KM* Allowance",
             "Dr Advance",
             "Uria",
             "Toll & Ext",
-            "Diesel Deduction",
-            "Bhatta / Adj",
-            "Driver +/- Settlement",
-            "Paid Amount",
-            "Pending Settlement",
         ]
     )
     for m in report.get("monthly_rows", []):
@@ -1576,20 +1568,12 @@ def export_driver_report_bytes(report: dict) -> bytes:
                 m.get("driver_phone") or "",
                 m.get("monthly_salary", 0.0),
                 m["trip_count"],
-                m["cycle_count"],
-                m["total_km"],
-                m["km_amount"],
                 m["dr_advance_total"],
                 m["uria_total"],
                 m["toll_ext_total"],
-                m["diesel_deduction"],
-                m["adjustment_amount"],
-                m["driver_settlement_amount"],
-                m["paid_amount"],
-                m["pending_amount"],
             ]
         )
-    _style_sheet(ws_m, 1, [5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17])
+    _style_sheet(ws_m, 1, [5, 7, 8, 9])
 
     ws_t.append(
         [
@@ -1601,17 +1585,10 @@ def export_driver_report_bytes(report: dict) -> bytes:
             "From",
             "To",
             "Transporter",
+            "Fair",
             "Dr Advance",
             "Uria",
             "Toll & Ext",
-            "Cycle",
-            "Cycle KM",
-            "KM*",
-            "Cycle Diesel",
-            "Cycle Bhatta",
-            "Driver +/-",
-            "Settlement Note",
-            "Paid Amount",
         ]
     )
     for tr in report.get("trip_rows", []):
@@ -1625,20 +1602,13 @@ def export_driver_report_bytes(report: dict) -> bytes:
                 tr["from_location"],
                 tr["to_location"],
                 tr["transporter_name"],
+                tr.get("fair", 0.0),
                 tr["dr_advance_total"],
                 tr["uria"],
                 tr["toll_ext"],
-                tr.get("cycle_label") or "",
-                tr.get("cycle_total_km", 0),
-                tr.get("cycle_km_amount", 0.0),
-                tr.get("cycle_diesel_deduction", 0.0),
-                tr.get("cycle_adjustment_amount", 0.0),
-                tr.get("cycle_driver_settlement") if tr.get("cycle_driver_settlement") is not None else "",
-                tr.get("settlement_note") or "",
-                tr.get("paid_amount") if tr.get("paid_amount") is not None else "",
             ]
         )
-    _style_sheet(ws_t, 1, [9, 10, 11, 13, 14, 15, 16, 17, 19])
+    _style_sheet(ws_t, 1, [9, 10, 11, 12])
 
     out = BytesIO()
     wb.save(out)

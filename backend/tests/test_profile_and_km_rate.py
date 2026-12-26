@@ -96,22 +96,11 @@ def test_profile_and_effective_dated_km_rate_preserves_old_data(client: TestClie
         },
     ).json()
 
-    c_old = client.post(
-        "/api/v1/own-fleet/cycles",
+    eff_old = client.get(
+        "/api/v1/profile/km-rate/effective?vehicle_no=MH04MR6328&as_of_date=2026-10-15",
         headers=admin_hdr,
-        json={
-            "vehicle_no": "MH04MR6328",
-            "financial_year": "2026-27",
-            "cycle_label": "1=old",
-            "trip_ids": [t_old["id"]],
-            "start_km": 10000,
-            "end_km": 11000,
-            "diesel_deduction": 10000,
-            "adjustment_amount": 0,
-        },
     ).json()
-    assert c_old["km_rate"] == 18.0
-    assert c_old["km_amount"] == 18000.0
+    assert eff_old["km_rate"] == 18.0
 
     # 2. Non-admin cannot update KM rate
     denied = client.post(
@@ -145,74 +134,25 @@ def test_profile_and_effective_dated_km_rate_preserves_old_data(client: TestClie
     )
     assert r2.status_code == 201
 
-    # 4. Old cycle on 2026-10-15 MUST remain untouched at ₹18/km (₹18,000)
-    cycles_after = client.get(
-        "/api/v1/own-fleet/cycles?vehicle_no=MH04MR6328&financial_year=2026-27",
+    # 4. Old date 2026-10-15 and pre-effective date 2026-11-10 STILL resolve ₹18/km
+    eff_old_after = client.get(
+        "/api/v1/profile/km-rate/effective?vehicle_no=MH04MR6328&as_of_date=2026-10-15",
         headers=admin_hdr,
     ).json()
-    old_cycle_after = next(c for c in cycles_after if c["id"] == c_old["id"])
-    assert old_cycle_after["km_rate"] == 18.0
-    assert old_cycle_after["km_amount"] == 18000.0
+    assert eff_old_after["km_rate"] == 18.0
 
-    # 5. A backdated trip/cycle on 2026-11-10 (< 2026-12-21) STILL resolves ₹18/km
-    t_mid = client.post(
-        "/api/v1/own-fleet/trips",
+    eff_mid = client.get(
+        "/api/v1/profile/km-rate/effective?vehicle_no=MH04MR6328&as_of_date=2026-11-10",
         headers=admin_hdr,
-        json={
-            "vehicle_no": "MH04MR6328",
-            "financial_year": "2026-27",
-            "s_no": 2,
-            "trip_date": "2026-11-10",
-            "from_location": "Vapi",
-            "to_location": "Ambala",
-            "transporter_name": "Vinod",
-            "fair": 40000,
-        },
     ).json()
-    c_mid = client.post(
-        "/api/v1/own-fleet/cycles",
-        headers=admin_hdr,
-        json={
-            "vehicle_no": "MH04MR6328",
-            "financial_year": "2026-27",
-            "cycle_label": "2=pre",
-            "trip_ids": [t_mid["id"]],
-            "start_km": 11000,
-            "end_km": 12000,
-        },
-    ).json()
-    assert c_mid["km_rate"] == 18.0
-    assert c_mid["km_amount"] == 18000.0
+    assert eff_mid["km_rate"] == 18.0
 
-    # 6. A cycle on 2026-12-22 (>= 2026-12-21, < 2027-01-01) picks ₹20/km
-    t_new = client.post(
-        "/api/v1/own-fleet/trips",
+    # 5. Date 2026-12-22 (>= 2026-12-21, < 2027-01-01) picks ₹20/km
+    eff_dec = client.get(
+        "/api/v1/profile/km-rate/effective?vehicle_no=MH04MR6328&as_of_date=2026-12-22",
         headers=admin_hdr,
-        json={
-            "vehicle_no": "MH04MR6328",
-            "financial_year": "2026-27",
-            "s_no": 3,
-            "trip_date": "2026-12-22",
-            "from_location": "Mumbai",
-            "to_location": "Gurgaon",
-            "transporter_name": "SKCM",
-            "fair": 50000,
-        },
     ).json()
-    c_new = client.post(
-        "/api/v1/own-fleet/cycles",
-        headers=admin_hdr,
-        json={
-            "vehicle_no": "MH04MR6328",
-            "financial_year": "2026-27",
-            "cycle_label": "3=post",
-            "trip_ids": [t_new["id"]],
-            "start_km": 12000,
-            "end_km": 13000,
-        },
-    ).json()
-    assert c_new["km_rate"] == 20.0
-    assert c_new["km_amount"] == 20000.0
+    assert eff_dec["km_rate"] == 20.0
 
     # 7. Future effective lookup resolves ₹21.5/km on 2027-01-05
     eff_fut = client.get(

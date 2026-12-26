@@ -72,10 +72,8 @@ def test_all_manager_search_and_filtered_excel_pdf_exports(client: TestClient):
     client.post("/api/v1/brokerage-trips", headers=headers, json={"financial_year": "2026-27", "trip_date": "2026-10-01", "vehicle_no": "MH04LY6544", "from_location": "Sohna", "to_location": "Kandiwali", "transporter_name": "SKCM GGN", "operator_name": "KTS Bombay", "party_billing": {"fair": 28000, "mamul": 300}, "operator_payable": {"fair": 28000, "mamul": 1300}})
     client.post("/api/v1/brokerage-trips", headers=headers, json={"financial_year": "2026-27", "trip_date": "2026-10-02", "vehicle_no": "HR55BF9566", "from_location": "Vapi", "to_location": "Ambala", "transporter_name": "Vinod Vapi", "operator_name": "Euro Foji", "party_billing": {"fair": 40000, "mamul": 500}, "operator_payable": {"fair": 38000, "mamul": 1000}})
 
-    ot1 = client.post("/api/v1/own-fleet/trips", headers=headers, json={"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "trip_date": "2026-10-05", "from_location": "Bhiwandi", "to_location": "Ludhiana", "transporter_name": "Sethi Godara", "fair": 53000}).json()
-    ot2 = client.post("/api/v1/own-fleet/trips", headers=headers, json={"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "trip_date": "2026-10-08", "from_location": "Vapi", "to_location": "Jammu", "transporter_name": "Nikhil Vapi", "fair": 65000}).json()
-    client.post("/api/v1/own-fleet/cycles", headers=headers, json={"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "cycle_label": "C1=Alpha", "trip_ids": [ot1["id"]], "start_km": 1000, "end_km": 2000})
-    client.post("/api/v1/own-fleet/cycles", headers=headers, json={"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "cycle_label": "C2=Beta", "trip_ids": [ot2["id"]], "start_km": 2000, "end_km": 3200})
+    client.post("/api/v1/own-fleet/trips", headers=headers, json={"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "trip_date": "2026-10-05", "from_location": "Bhiwandi", "to_location": "Ludhiana", "transporter_name": "Sethi Godara", "fair": 53000})
+    client.post("/api/v1/own-fleet/trips", headers=headers, json={"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "trip_date": "2026-10-08", "from_location": "Vapi", "to_location": "Jammu", "transporter_name": "Nikhil Vapi", "fair": 65000})
     client.post("/api/v1/own-fleet/expenses", headers=headers, json={"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "expense_date": "2026-10-10", "category": "SERVICE", "description": "Major 1st Service", "amount": 17650})
     client.post("/api/v1/own-fleet/expenses", headers=headers, json={"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "expense_date": "2026-10-12", "category": "GPS", "description": "GPS Renewal", "amount": 8916})
 
@@ -98,7 +96,6 @@ def test_all_manager_search_and_filtered_excel_pdf_exports(client: TestClient):
     cases = [
         ("brokerage", {"financial_year": "2026-27", "search": "SKCM"}, "MH04LY6544", "HR55BF9566"),
         ("own_trips", {"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "search": "Ludhiana"}, "Ludhiana", "Jammu"),
-        ("own_cycles", {"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "search": "Alpha"}, "C1=Alpha", "C2=Beta"),
         ("own_expenses", {"vehicle_no": "MH04MR6328", "financial_year": "2026-27", "search": "Service"}, "Major 1st Service", "GPS Renewal"),
         ("pump", {"pump_id": pump["id"], "search": "MH04LY6544"}, "MH04LY6544", "CREDIT_PAYMENT"),
         ("self_balance", {"status_filter": "OPEN", "search": "Vijaypal"}, "Vijaypal Bombay", "ZZZ_NOT_PRESENT"),

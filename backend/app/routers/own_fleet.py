@@ -1,4 +1,4 @@
-"""Own-Fleet Trip Ledger, Round-Trip Cycles, Expenses, Baselines & Vehicle P&L APIs."""
+"""Own-Fleet Trip Ledger, Expenses, Baselines, Driver Reports & Vehicle P&L APIs."""
 
 from collections import defaultdict
 from datetime import date, datetime, timezone
@@ -9,7 +9,6 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import DuplicateKeyError
 from app.core.database import get_database
 from app.core.deps import get_current_user, require_roles
-from app.routers.profile import resolve_effective_km_rate
 from app.schemas.own_fleet import (
     AddDrAdvanceRequest,
     DrAdvanceTranche,
@@ -21,18 +20,13 @@ from app.schemas.own_fleet import (
     OwnTripOut,
     OwnTripUpdate,
     PnLSummaryBlock,
-    RoundTripCycleCreate,
-    RoundTripCycleOut,
-    RoundTripCycleUpdate,
     VehicleBaselineOut,
     VehicleBaselineUpsert,
     VehicleExpenseCreate,
     VehicleExpenseOut,
     VehiclePnLResponse,
-    compute_cycle_fields,
     compute_own_trip_fields,
     serialize_baseline,
-    serialize_cycle,
     serialize_expense,
     serialize_own_trip,
 )
@@ -308,205 +302,7 @@ async def delete_own_trip(
 
 
 # ---------------------------------------------------------------------------
-# Round-Trip Cycles (Odometer & Driver +/-)
-# ---------------------------------------------------------------------------
-
-
-@router.get("/cycles", response_model=List[RoundTripCycleOut])
-async def list_cycles(
-    vehicle_no: Optional[str] = None,
-    financial_year: Optional[str] = Query(default="2026-27"),
-    search: Optional[str] = None,
-    _: dict = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-) -> List[RoundTripCycleOut]:
-    """List round-trip odometer & driver settlement cycles."""
-    query: dict = {}
-    if vehicle_no:
-        query["vehicle_no"] = vehicle_no.strip().upper().replace(" ", "")
-    if financial_year and financial_year != "ALL":
-        query["financial_year"] = financial_year
-    if search and search.strip():
-        term = search.strip()
-        or_clauses = [
-            {"cycle_label": {"$regex": term, "$options": "i"}},
-            {"settlement_note": {"$regex": term, "$options": "i"}},
-            {"vehicle_no": {"$regex": term, "$options": "i"}},
-        ]
-        if term.isdigit():
-            or_clauses.append({"trip_s_nos": int(term)})
-        query["$or"] = or_clauses
-    docs = (
-        await db.round_trip_cycles.find(query)
-        .sort([("start_km", -1), ("created_at", -1), ("_id", -1)])
-        .to_list(length=500)
-    )
-    return [serialize_cycle(d) for d in docs]
-
-
-@router.post("/cycles", response_model=RoundTripCycleOut, status_code=status.HTTP_201_CREATED)
-async def create_cycle(
-    payload: RoundTripCycleCreate,
-    current_user: dict = Depends(require_roles("admin", "operations", "accounts")),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-) -> RoundTripCycleOut:
-    """Group 1..N trips into a Round-Trip Cycle and calculate Driver +/-."""
-    if payload.end_km < payload.start_km:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="end_km cannot be less than start_km",
-        )
-    v_id, v_no, default_km_rate, _ = await _resolve_vehicle(db, payload.vehicle_no)
-    try:
-        trip_oids = [ObjectId(tid) for tid in payload.trip_ids]
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid trip_id")
-
-    trips = (
-        await db.own_vehicle_trips.find(
-            {"_id": {"$in": trip_oids}, "vehicle_no": v_no}
-        )
-        .sort("s_no", 1)
-        .to_list(length=len(trip_oids))
-    )
-    if len(trips) != len(trip_oids):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="One or more trips not found for this vehicle",
-        )
-
-    latest_trip_iso = max(str(t["trip_date"])[:10] for t in trips)
-    cycle_ref_date = date.fromisoformat(latest_trip_iso)
-    if payload.km_rate is not None:
-        km_rate = payload.km_rate
-    else:
-        km_rate, _, _ = await resolve_effective_km_rate(
-            db, v_no, cycle_ref_date, default_km_rate
-        )
-    calc = compute_cycle_fields(
-        payload.start_km,
-        payload.end_km,
-        km_rate,
-        payload.diesel_deduction,
-        payload.adjustment_amount,
-    )
-    cycle_id = ObjectId()
-    now = datetime.now(timezone.utc)
-    doc = {
-        "_id": cycle_id,
-        "vehicle_id": v_id,
-        "vehicle_no": v_no,
-        "financial_year": payload.financial_year,
-        "cycle_label": payload.cycle_label.strip(),
-        "trip_ids": [t["_id"] for t in trips],
-        "trip_s_nos": [t["s_no"] for t in trips],
-        **calc,
-        "settlement_note": payload.settlement_note,
-        "paid_amount": payload.paid_amount,
-        "paid_date": payload.paid_date.isoformat() if payload.paid_date else None,
-        "created_by": current_user["_id"],
-        "created_at": now,
-        "updated_at": now,
-    }
-    await db.round_trip_cycles.insert_one(doc)
-    await db.own_vehicle_trips.update_many(
-        {"_id": {"$in": [t["_id"] for t in trips]}},
-        {
-            "$set": {
-                "round_trip_cycle_id": cycle_id,
-                "cycle_label": doc["cycle_label"],
-                "updated_at": now,
-            }
-        },
-    )
-    created = await db.round_trip_cycles.find_one({"_id": cycle_id})
-    return serialize_cycle(created)
-
-
-@router.patch("/cycles/{cycle_id}", response_model=RoundTripCycleOut)
-async def update_cycle(
-    cycle_id: str,
-    payload: RoundTripCycleUpdate,
-    _: dict = Depends(require_roles("admin", "operations", "accounts")),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-) -> RoundTripCycleOut:
-    """Update a round-trip cycle and recalculate KM* and Driver +/-."""
-    try:
-        oid = ObjectId(cycle_id)
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cycle id")
-    existing = await db.round_trip_cycles.find_one({"_id": oid})
-    if not existing:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
-
-    start_km = payload.start_km if payload.start_km is not None else existing["start_km"]
-    end_km = payload.end_km if payload.end_km is not None else existing["end_km"]
-    if end_km < start_km:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="end_km cannot be less than start_km",
-        )
-
-    calc = compute_cycle_fields(
-        start_km,
-        end_km,
-        payload.km_rate if payload.km_rate is not None else existing["km_rate"],
-        payload.diesel_deduction
-        if payload.diesel_deduction is not None
-        else existing["diesel_deduction"],
-        payload.adjustment_amount
-        if payload.adjustment_amount is not None
-        else existing["adjustment_amount"],
-    )
-    updates = {
-        **calc,
-        "cycle_label": payload.cycle_label.strip()
-        if payload.cycle_label is not None
-        else existing["cycle_label"],
-        "settlement_note": payload.settlement_note
-        if payload.settlement_note is not None
-        else existing.get("settlement_note"),
-        "paid_amount": payload.paid_amount
-        if payload.paid_amount is not None
-        else existing.get("paid_amount"),
-        "paid_date": payload.paid_date.isoformat()
-        if payload.paid_date is not None
-        else existing.get("paid_date"),
-        "updated_at": datetime.now(timezone.utc),
-    }
-    updated = await db.round_trip_cycles.find_one_and_update(
-        {"_id": oid}, {"$set": updates}, return_document=True
-    )
-    if payload.cycle_label is not None:
-        await db.own_vehicle_trips.update_many(
-            {"round_trip_cycle_id": oid},
-            {"$set": {"cycle_label": updates["cycle_label"]}},
-        )
-    return serialize_cycle(updated)
-
-
-@router.delete("/cycles/{cycle_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_cycle(
-    cycle_id: str,
-    _: dict = Depends(require_roles("admin", "operations")),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-) -> None:
-    """Delete a round-trip cycle and unlink its trips."""
-    try:
-        oid = ObjectId(cycle_id)
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cycle id")
-    res = await db.round_trip_cycles.delete_one({"_id": oid})
-    if res.deleted_count == 0:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
-    await db.own_vehicle_trips.update_many(
-        {"round_trip_cycle_id": oid},
-        {"$set": {"round_trip_cycle_id": None, "cycle_label": None}},
-    )
-
-
-# ---------------------------------------------------------------------------
-# Vehicle Expenses (EMI & Overheads separated from Driver +/-)
+# Vehicle Expenses (EMI & Overheads)
 # ---------------------------------------------------------------------------
 
 
@@ -857,33 +653,17 @@ async def get_driver_report(
             )
 
     trip_query: dict = {}
-    cycle_query: dict = {}
     if financial_year and financial_year != "ALL":
         trip_query["financial_year"] = financial_year
-        cycle_query["financial_year"] = financial_year
     if allowed_vehicles is not None:
         trip_query["vehicle_no"] = {"$in": allowed_vehicles}
-        cycle_query["vehicle_no"] = {"$in": allowed_vehicles}
 
     trips = (
         await db.own_vehicle_trips.find(trip_query)
         .sort([("trip_date", -1), ("s_no", -1), ("_id", -1)])
         .to_list(length=5000)
     )
-    cycles = await db.round_trip_cycles.find(cycle_query).to_list(length=1000)
 
-    trip_by_id = {t["_id"]: t for t in trips}
-    cycle_closing_trip: Dict[ObjectId, ObjectId] = {}
-    cycle_effective_month: Dict[ObjectId, str] = {}
-    for cyc in cycles:
-        c_trips = [trip_by_id[tid] for tid in cyc.get("trip_ids", []) if tid in trip_by_id]
-        if not c_trips:
-            continue
-        closing_t = max(c_trips, key=lambda x: (str(x["trip_date"]), int(x["s_no"])))
-        cycle_closing_trip[cyc["_id"]] = closing_t["_id"]
-        cycle_effective_month[cyc["_id"]] = str(closing_t["trip_date"])[:7]
-
-    cycle_map = {cyc["_id"]: cyc for cyc in cycles}
     all_months_set = {str(t["trip_date"])[:7] for t in trips if t.get("trip_date")}
     available_months = sorted(all_months_set, reverse=True)
 
@@ -919,7 +699,6 @@ async def get_driver_report(
             }
         return monthly_buckets[key]
 
-    matched_trip_ids: set[ObjectId] = set()
     trip_rows: List[DriverTripRow] = []
     for t in trips:
         ym = str(t["trip_date"])[:7]
@@ -928,7 +707,6 @@ async def get_driver_report(
         vno = t["vehicle_no"]
         info = veh_info.get(vno, {})
         d_name = info.get("driver_name", "Unassigned")
-        cyc_label = t.get("cycle_label") or ""
         if term_low:
             hay = " ".join(
                 [
@@ -939,21 +717,15 @@ async def get_driver_report(
                     t.get("from_location", ""),
                     t.get("to_location", ""),
                     t.get("transporter_name", ""),
-                    cyc_label,
                 ]
             ).lower()
             if term_low not in hay:
                 continue
-        matched_trip_ids.add(t["_id"])
         b = _get_bucket(ym, vno)
         b["trip_count"] += 1
         b["dr_advance_total"] = round(b["dr_advance_total"] + float(t.get("dr_advance_total", 0.0)), 2)
         b["uria_total"] = round(b["uria_total"] + float(t.get("uria", 0.0)), 2)
         b["toll_ext_total"] = round(b["toll_ext_total"] + float(t.get("toll_ext", 0.0)), 2)
-
-        cyc_oid = t.get("round_trip_cycle_id")
-        cyc = cycle_map.get(cyc_oid) if cyc_oid else None
-        is_closing = bool(cyc and cycle_closing_trip.get(cyc["_id"]) == t["_id"])
 
         tranches = [
             DrAdvanceTranche(
@@ -981,63 +753,22 @@ async def get_driver_report(
                 dr_advance_tranches=tranches,
                 uria=float(t.get("uria", 0.0)),
                 toll_ext=float(t.get("toll_ext", 0.0)),
-                cycle_id=str(cyc["_id"]) if cyc else None,
-                cycle_label=t.get("cycle_label") or (cyc["cycle_label"] if cyc else None),
-                is_cycle_closing_trip=is_closing,
-                cycle_total_km=int(cyc.get("total_km", 0)) if is_closing and cyc else 0,
-                cycle_km_amount=float(cyc.get("km_amount", 0.0)) if is_closing and cyc else 0.0,
-                cycle_diesel_deduction=float(cyc.get("diesel_deduction", 0.0)) if is_closing and cyc else 0.0,
-                cycle_adjustment_amount=float(cyc.get("adjustment_amount", 0.0)) if is_closing and cyc else 0.0,
-                cycle_driver_settlement=float(cyc.get("driver_settlement_amount", 0.0)) if is_closing and cyc else None,
-                settlement_note=cyc.get("settlement_note") if is_closing and cyc else None,
-                paid_amount=cyc.get("paid_amount") if is_closing and cyc else None,
-                paid_date=date.fromisoformat(str(cyc["paid_date"])[:10]) if is_closing and cyc and cyc.get("paid_date") else None,
             )
         )
 
-    for cyc in cycles:
-        eff_ym = cycle_effective_month.get(cyc["_id"])
-        if not eff_ym:
-            continue
-        if month_filter and eff_ym != month_filter:
-            continue
-        if term_low and not any(tid in matched_trip_ids for tid in cyc.get("trip_ids", [])):
-            continue
-        vno = cyc["vehicle_no"]
-        b = _get_bucket(eff_ym, vno)
-        b["cycle_count"] += 1
-        b["total_km"] += int(cyc.get("total_km", 0))
-        b["km_amount"] = round(b["km_amount"] + float(cyc.get("km_amount", 0.0)), 2)
-        b["diesel_deduction"] = round(b["diesel_deduction"] + float(cyc.get("diesel_deduction", 0.0)), 2)
-        b["adjustment_amount"] = round(b["adjustment_amount"] + float(cyc.get("adjustment_amount", 0.0)), 2)
-        b["driver_settlement_amount"] = round(
-            b["driver_settlement_amount"] + float(cyc.get("driver_settlement_amount", 0.0)), 2
-        )
-        paid = float(cyc.get("paid_amount") or 0.0)
-        b["paid_amount"] = round(b["paid_amount"] + paid, 2)
-
-    monthly_rows: List[DriverMonthlyRow] = []
-    for (_, _), b in monthly_buckets.items():
-        b["pending_amount"] = round(b["driver_settlement_amount"] - b["paid_amount"], 2)
-        monthly_rows.append(DriverMonthlyRow(**b))
+    monthly_rows: List[DriverMonthlyRow] = [
+        DriverMonthlyRow(**b) for (_, _), b in monthly_buckets.items()
+    ]
 
     monthly_rows.sort(key=lambda r: r.vehicle_no)
     monthly_rows.sort(key=lambda r: r.month, reverse=True)
 
     summary = DriverReportSummary(
         trip_count=len(trip_rows),
-        cycle_count=sum(m.cycle_count for m in monthly_rows),
         months_count=len({m.month for m in monthly_rows}),
-        total_km=sum(m.total_km for m in monthly_rows),
-        km_amount=round(sum(m.km_amount for m in monthly_rows), 2),
         dr_advance_total=round(sum(m.dr_advance_total for m in monthly_rows), 2),
         uria_total=round(sum(m.uria_total for m in monthly_rows), 2),
         toll_ext_total=round(sum(m.toll_ext_total for m in monthly_rows), 2),
-        diesel_deduction_total=round(sum(m.diesel_deduction for m in monthly_rows), 2),
-        adjustment_total=round(sum(m.adjustment_amount for m in monthly_rows), 2),
-        driver_settlement_total=round(sum(m.driver_settlement_amount for m in monthly_rows), 2),
-        paid_amount_total=round(sum(m.paid_amount for m in monthly_rows), 2),
-        pending_settlement_total=round(sum(m.pending_amount for m in monthly_rows), 2),
         monthly_salary_total=round(sum(m.monthly_salary for m in monthly_rows), 2),
     )
 

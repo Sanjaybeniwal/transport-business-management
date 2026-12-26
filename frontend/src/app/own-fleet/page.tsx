@@ -5,11 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   Plus,
   Truck,
-  Link2,
   Wallet,
   Trash2,
   ReceiptIndianRupee,
-  FileText,
   Search,
 } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
@@ -24,23 +22,18 @@ import {
 } from "@/components/master-badges";
 import {
   addDrAdvanceApi,
-  createCycleApi,
   createExpenseApi,
   createOwnTripApi,
   deleteExpenseApi,
   downloadManagerExportApi,
   ExpenseCategory,
-  getEffectiveKmRateApi,
   getVehiclePnLApi,
-  listCyclesApi,
   listExpensesApi,
   listOwnTripsApi,
   listPartiesApi,
   listVehiclesApi,
-  openProtectedPdf,
   OwnTrip,
   Party,
-  RoundTripCycle,
   Vehicle,
   VehicleExpense,
   VehiclePnLResponse,
@@ -95,14 +88,11 @@ export default function OwnFleetPage() {
   const [selectedVehicle, setSelectedVehicle] = useState("");
   const [fy, setFy] = useState("2026-27");
   const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState<"trips" | "cycles" | "expenses">("trips");
+  const [activeTab, setActiveTab] = useState<"trips" | "expenses">("trips");
 
   const [trips, setTrips] = useState<OwnTrip[]>([]);
-  const [cycles, setCycles] = useState<RoundTripCycle[]>([]);
   const [expenses, setExpenses] = useState<VehicleExpense[]>([]);
   const [pnl, setPnl] = useState<VehiclePnLResponse | null>(null);
-
-  const [selectedTripIds, setSelectedTripIds] = useState<string[]>([]);
 
   // Dialogs
   const [tripDialog, setTripDialog] = useState(false);
@@ -125,17 +115,6 @@ export default function OwnFleetPage() {
     trip: null,
   });
   const [drForm, setDrForm] = useState({ amount: "", pay_date: "", notes: "" });
-
-  const [cycleDialog, setCycleDialog] = useState(false);
-  const [cycleForm, setCycleForm] = useState({
-    cycle_label: "",
-    start_km: "",
-    end_km: "",
-    km_rate: "18",
-    diesel_deduction: "0",
-    adjustment_amount: "0",
-    settlement_note: "",
-  });
 
   const [expDialog, setExpDialog] = useState(false);
   const [expForm, setExpForm] = useState({
@@ -177,14 +156,12 @@ export default function OwnFleetPage() {
 
   const reloadVehicleData = useCallback(async () => {
     if (!user || !selectedVehicle) return;
-    const [tList, cList, eList, pRes] = await Promise.all([
+    const [tList, eList, pRes] = await Promise.all([
       listOwnTripsApi(selectedVehicle, fy, search),
-      listCyclesApi(selectedVehicle, fy, search),
       listExpensesApi(selectedVehicle, fy, search),
       getVehiclePnLApi(selectedVehicle, fy),
     ]);
     setTrips(tList);
-    setCycles(cList);
     setExpenses(eList);
     setPnl(pRes);
   }, [user, selectedVehicle, fy, search]);
@@ -194,14 +171,12 @@ export default function OwnFleetPage() {
     let active = true;
     Promise.all([
       listOwnTripsApi(selectedVehicle, fy, search),
-      listCyclesApi(selectedVehicle, fy, search),
       listExpensesApi(selectedVehicle, fy, search),
       getVehiclePnLApi(selectedVehicle, fy),
     ])
-      .then(([tList, cList, eList, pRes]) => {
+      .then(([tList, eList, pRes]) => {
         if (!active) return;
         setTrips(tList);
-        setCycles(cList);
         setExpenses(eList);
         setPnl(pRes);
       })
@@ -280,59 +255,6 @@ export default function OwnFleetPage() {
     }
   }
 
-  function openCycleModal() {
-    const activeVehicle = vehicles.find((v) => v.vehicle_no === selectedVehicle);
-    const selectedTripsList = trips.filter((t) => selectedTripIds.includes(t.id));
-    const latestTripDate =
-      selectedTripsList.length > 0
-        ? [...selectedTripsList].sort((a, b) => b.trip_date.localeCompare(a.trip_date))[0]
-            .trip_date
-        : undefined;
-    setCycleForm({
-      cycle_label: `${cycles.length + 1}=`,
-      start_km: cycles.length > 0 ? String(cycles[0].end_km) : "",
-      end_km: "",
-      km_rate: String(activeVehicle?.km_rate ?? 18),
-      diesel_deduction: "0",
-      adjustment_amount: "0",
-      settlement_note: "",
-    });
-    setFormError(null);
-    setCycleDialog(true);
-    getEffectiveKmRateApi(selectedVehicle, latestTripDate)
-      .then((res) => {
-        setCycleForm((prev) => ({ ...prev, km_rate: String(res.km_rate) }));
-      })
-      .catch(() => {});
-  }
-
-  async function saveCycle(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setFormError(null);
-    try {
-      await createCycleApi({
-        vehicle_no: selectedVehicle,
-        financial_year: fy,
-        cycle_label: cycleForm.cycle_label,
-        trip_ids: selectedTripIds,
-        start_km: Number(cycleForm.start_km),
-        end_km: Number(cycleForm.end_km),
-        km_rate: Number(cycleForm.km_rate || 18),
-        diesel_deduction: Number(cycleForm.diesel_deduction || 0),
-        adjustment_amount: Number(cycleForm.adjustment_amount || 0),
-        settlement_note: cycleForm.settlement_note || null,
-      });
-      setCycleDialog(false);
-      setSelectedTripIds([]);
-      await reloadVehicleData();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Failed to save cycle");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   function openExpenseModal() {
     const activeVehicle = vehicles.find((v) => v.vehicle_no === selectedVehicle);
     setExpForm({
@@ -370,7 +292,6 @@ export default function OwnFleetPage() {
   if (loading || !user) return null;
 
   const fyBlock = pnl?.selected_fy;
-  const totalKm = cycles.reduce((a, c) => a + c.total_km, 0);
 
   return (
     <AppShell>
@@ -378,11 +299,10 @@ export default function OwnFleetPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Own-Fleet Ledger &amp; Driver Cycles
+              Own-Fleet Ledger &amp; Expenses
             </h1>
             <p className="text-sm text-slate-500">
-              Trip freight, route expenses, round-trip KM* &amp; Driver +/-
-              settlements, and separated EMI / Overheads.
+              Trip freight, driver route advances, Uria/Toll expenses, and separated EMI / Overheads.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -391,7 +311,6 @@ export default function OwnFleetPage() {
               onValueChange={(v) => {
                 if (v) {
                   setSelectedVehicle(v);
-                  setSelectedTripIds([]);
                 }
               }}
             >
@@ -456,7 +375,7 @@ export default function OwnFleetPage() {
                 {fmtINR(fyBlock?.trip_profit_loss_total ?? 0)}
               </div>
               <p className="text-xs text-slate-500">
-                Total Odometer: {totalKm.toLocaleString("en-IN")} km
+                Dr Adv {fmtINR(fyBlock?.dr_advance_total ?? 0)} • Uria {fmtINR(fyBlock?.uria_total ?? 0)}
               </p>
             </CardContent>
           </Card>
@@ -509,16 +428,13 @@ export default function OwnFleetPage() {
         <Tabs
           value={activeTab}
           onValueChange={(v) =>
-            v && setActiveTab(v as "trips" | "cycles" | "expenses")
+            v && setActiveTab(v as "trips" | "expenses")
           }
           className="space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <TabsList>
               <TabsTrigger value="trips">Trips Register ({trips.length})</TabsTrigger>
-              <TabsTrigger value="cycles">
-                Round-Trip Cycles ({cycles.length})
-              </TabsTrigger>
               <TabsTrigger value="expenses">
                 EMI &amp; Overheads ({expenses.length})
               </TabsTrigger>
@@ -527,7 +443,7 @@ export default function OwnFleetPage() {
               <div className="relative w-60">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
                 <Input
-                  placeholder="Search route, party, cycle, expense..."
+                  placeholder="Search route, party, expense..."
                   className="bg-white pl-8"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -535,12 +451,7 @@ export default function OwnFleetPage() {
               </div>
               <FilteredExportButtons
                 onExcel={() => {
-                  const mod =
-                    activeTab === "cycles"
-                      ? "own_cycles"
-                      : activeTab === "expenses"
-                      ? "own_expenses"
-                      : "own_trips";
+                  const mod = activeTab === "expenses" ? "own_expenses" : "own_trips";
                   downloadManagerExportApi(mod, "excel", {
                     vehicle_no: selectedVehicle,
                     financial_year: fy,
@@ -548,12 +459,7 @@ export default function OwnFleetPage() {
                   });
                 }}
                 onPdf={() => {
-                  const mod =
-                    activeTab === "cycles"
-                      ? "own_cycles"
-                      : activeTab === "expenses"
-                      ? "own_expenses"
-                      : "own_trips";
+                  const mod = activeTab === "expenses" ? "own_expenses" : "own_trips";
                   downloadManagerExportApi(mod, "pdf", {
                     vehicle_no: selectedVehicle,
                     financial_year: fy,
@@ -573,22 +479,10 @@ export default function OwnFleetPage() {
                     {selectedVehicle} — Trip Register
                   </CardTitle>
                   <CardDescription>
-                    Select trips to group into a Round-Trip KM &amp; Driver +/-
-                    settlement cycle.
+                    Track owned-vehicle freight fairs, driver advances, Uria, Toll &amp; per-trip P&amp;L.
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
-                  {canWrite && selectedTripIds.length > 0 && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="border-emerald-500 text-emerald-700"
-                      onClick={openCycleModal}
-                    >
-                      <Link2 className="mr-1.5 h-4 w-4" />
-                      Group Cycle ({selectedTripIds.length})
-                    </Button>
-                  )}
                   {canWrite && (
                     <Button
                       size="sm"
@@ -605,7 +499,6 @@ export default function OwnFleetPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-8"></TableHead>
                       <TableHead>S.No / Date</TableHead>
                       <TableHead>Route</TableHead>
                       <TableHead>Transporter</TableHead>
@@ -617,34 +510,19 @@ export default function OwnFleetPage() {
                       <TableHead className="text-right">Uria</TableHead>
                       <TableHead className="text-right">Toll&amp;Ext</TableHead>
                       <TableHead className="text-right">Trip P&amp;L</TableHead>
-                      <TableHead>Cycle</TableHead>
                       {canWrite && <TableHead className="text-right">Dr+</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {trips.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={14} className="text-center text-slate-500">
+                        <TableCell colSpan={12} className="text-center text-slate-500">
                           No trips recorded for {selectedVehicle} in FY {fy}.
                         </TableCell>
                       </TableRow>
                     ) : (
                       trips.map((t) => (
                         <TableRow key={t.id}>
-                          <TableCell>
-                            <input
-                              type="checkbox"
-                              disabled={Boolean(t.round_trip_cycle_id)}
-                              checked={selectedTripIds.includes(t.id)}
-                              onChange={() =>
-                                setSelectedTripIds((prev) =>
-                                  prev.includes(t.id)
-                                    ? prev.filter((x) => x !== t.id)
-                                    : [...prev, t.id]
-                                )
-                              }
-                            />
-                          </TableCell>
                           <TableCell className="text-xs">
                             <div className="font-semibold">#{t.s_no}</div>
                             <div className="text-slate-500">{t.trip_date}</div>
@@ -683,15 +561,6 @@ export default function OwnFleetPage() {
                           >
                             {fmtINR(t.trip_profit_loss)}
                           </TableCell>
-                          <TableCell>
-                            {t.cycle_label ? (
-                              <Badge variant="outline" className="text-[10px]">
-                                {t.cycle_label}
-                              </Badge>
-                            ) : (
-                              <span className="text-xs text-slate-400">—</span>
-                            )}
-                          </TableCell>
                           {canWrite && (
                             <TableCell className="text-right">
                               <Button
@@ -712,102 +581,6 @@ export default function OwnFleetPage() {
                               </Button>
                             </TableCell>
                           )}
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Cycles Tab */}
-          <TabsContent value="cycles">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Round-Trip Odometer &amp; Driver +/- Settlements
-                </CardTitle>
-                <CardDescription>
-                  Driver +/- = (End KM - Start KM) × KM Rate - Diesel Deduction +
-                  Bhatta/Adjustments
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Cycle Label</TableHead>
-                      <TableHead>Trips</TableHead>
-                      <TableHead className="text-right">Start KM</TableHead>
-                      <TableHead className="text-right">End KM</TableHead>
-                      <TableHead className="text-right">Total KM</TableHead>
-                      <TableHead className="text-right">KM* (₹/km)</TableHead>
-                      <TableHead className="text-right">Diesel</TableHead>
-                      <TableHead className="text-right">Adj/Bhatta</TableHead>
-                      <TableHead className="text-right">Driver +/-</TableHead>
-                      <TableHead>Note</TableHead>
-                      <TableHead className="text-right">Slip</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {cycles.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={11} className="text-center text-slate-500">
-                          No round-trip cycles created yet.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      cycles.map((c) => (
-                        <TableRow key={c.id}>
-                          <TableCell className="font-semibold text-xs">
-                            {c.cycle_label}
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            {c.trip_s_nos.map((s) => `#${s}`).join(", ")}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {c.start_km.toLocaleString()}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {c.end_km.toLocaleString()}
-                          </TableCell>
-                          <TableCell className="text-right text-xs font-medium">
-                            {c.total_km.toLocaleString()}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {fmtINR(c.km_amount)}{" "}
-                            <span className="text-[10px] text-slate-400">
-                              (₹{c.km_rate})
-                            </span>
-                          </TableCell>
-                          <TableCell className="text-right text-xs text-red-600">
-                            -{fmtINR(c.diesel_deduction)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs text-emerald-700">
-                            +{fmtINR(c.adjustment_amount)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs font-bold">
-                            {fmtINR(c.driver_settlement_amount)}
-                          </TableCell>
-                          <TableCell className="text-xs text-slate-600">
-                            {c.settlement_note || "—"}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              title="Open Driver Settlement Slip PDF"
-                              onClick={() =>
-                                openProtectedPdf(
-                                  `/reports/pdf/driver-cycle/${c.id}`,
-                                  `driver_cycle_${c.vehicle_no}.pdf`
-                                )
-                              }
-                            >
-                              <FileText className="h-3.5 w-3.5" />
-                            </Button>
-                          </TableCell>
                         </TableRow>
                       ))
                     )}
@@ -1107,117 +880,6 @@ export default function OwnFleetPage() {
                 className="bg-blue-600 hover:bg-blue-700"
               >
                 {saving ? "Saving..." : "Add Advance"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Group Round-Trip Cycle Dialog */}
-      <Dialog open={cycleDialog} onOpenChange={setCycleDialog}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Create Round-Trip Cycle ({selectedTripIds.length} trips)</DialogTitle>
-            <DialogDescription>
-              Driver +/- = (End KM - Start KM) × KM Rate - Diesel + Bhatta/Adj
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={saveCycle} className="space-y-3">
-            {formError && (
-              <div className="rounded bg-red-50 p-2 text-sm text-red-700">
-                {formError}
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-xs">Cycle Label *</Label>
-                <Input
-                  value={cycleForm.cycle_label}
-                  onChange={(e) =>
-                    setCycleForm({ ...cycleForm, cycle_label: e.target.value })
-                  }
-                  placeholder="15=95"
-                  required
-                />
-              </div>
-              <div>
-                <Label className="text-xs">KM Rate (₹/km)</Label>
-                <Input
-                  type="number"
-                  step="0.5"
-                  value={cycleForm.km_rate}
-                  onChange={(e) =>
-                    setCycleForm({ ...cycleForm, km_rate: e.target.value })
-                  }
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Start KM *</Label>
-                <Input
-                  type="number"
-                  value={cycleForm.start_km}
-                  onChange={(e) =>
-                    setCycleForm({ ...cycleForm, start_km: e.target.value })
-                  }
-                  required
-                />
-              </div>
-              <div>
-                <Label className="text-xs">End KM *</Label>
-                <Input
-                  type="number"
-                  value={cycleForm.end_km}
-                  onChange={(e) =>
-                    setCycleForm({ ...cycleForm, end_km: e.target.value })
-                  }
-                  required
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Diesel Deduction (₹)</Label>
-                <Input
-                  type="number"
-                  value={cycleForm.diesel_deduction}
-                  onChange={(e) =>
-                    setCycleForm({ ...cycleForm, diesel_deduction: e.target.value })
-                  }
-                />
-              </div>
-              <div>
-                <Label className="text-xs">Bhatta / Adjustment (₹)</Label>
-                <Input
-                  type="number"
-                  value={cycleForm.adjustment_amount}
-                  onChange={(e) =>
-                    setCycleForm({ ...cycleForm, adjustment_amount: e.target.value })
-                  }
-                />
-              </div>
-              <div className="col-span-2">
-                <Label className="text-xs">Driver Payout Note</Label>
-                <Input
-                  value={cycleForm.settlement_note}
-                  onChange={(e) =>
-                    setCycleForm({ ...cycleForm, settlement_note: e.target.value })
-                  }
-                  placeholder="e.g. 19000 pay at 28/10/26"
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setCycleDialog(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={saving}
-                className="bg-emerald-600 hover:bg-emerald-700"
-              >
-                {saving ? "Saving..." : "Save Cycle"}
               </Button>
             </DialogFooter>
           </form>

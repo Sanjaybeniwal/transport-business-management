@@ -15,7 +15,6 @@ from app.routers.fuel_pumps import list_pump_transactions
 from app.routers.own_fleet import (
     get_driver_report,
     get_vehicle_pnl,
-    list_cycles,
     list_expenses,
     list_own_trips,
 )
@@ -33,7 +32,6 @@ from app.services.excel_service import (
 )
 from app.services.pdf_service import (
     build_brokerage_trip_slip_pdf,
-    build_driver_cycle_pdf,
     build_driver_report_pdf,
     build_filtered_table_pdf,
     build_outstanding_statement_pdf,
@@ -106,10 +104,10 @@ async def export_excel(
     """Export all live TBMS ledgers into OpenPyXL .xlsx (TBMS summary or exact BUTS 8-sheet backup format)."""
     if format == "buts":
         data = await export_buts_backup_bytes(db, financial_year=financial_year)
-        filename = f"BUTS_{financial_year}_Backup.xlsx"
+        filename = f"Beniwal_Logistics_{financial_year}_Backup.xlsx"
     else:
         data = await export_workbook_bytes(db, financial_year=financial_year)
-        filename = f"BUTS_TBMS_{financial_year}.xlsx"
+        filename = f"Beniwal_Logistics_{financial_year}.xlsx"
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -169,30 +167,6 @@ async def pdf_outstanding_statement(
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'inline; filename="outstanding_{side.lower()}.pdf"'
-        },
-    )
-
-
-@router.get("/pdf/driver-cycle/{cycle_id}")
-async def pdf_driver_cycle_slip(
-    cycle_id: str,
-    _: dict = Depends(get_current_user),
-    db: AsyncIOMotorDatabase = Depends(get_database),
-):
-    """Download Driver Round-Trip Settlement Slip PDF."""
-    try:
-        oid = ObjectId(cycle_id)
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cycle id")
-    cycle = await db.round_trip_cycles.find_one({"_id": oid})
-    if not cycle:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cycle not found")
-    pdf_bytes = build_driver_cycle_pdf(cycle)
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'inline; filename="driver_cycle_{cycle["vehicle_no"]}.pdf"'
         },
     )
 
@@ -312,7 +286,6 @@ async def manager_filtered_export(
     module: Literal[
         "brokerage",
         "own_trips",
-        "own_cycles",
         "own_expenses",
         "pump",
         "self_balance",
@@ -391,37 +364,19 @@ async def manager_filtered_export(
         )
         headers = [
             "S.No", "Date", "Vehicle", "From", "To", "Transporter",
-            "Fair", "Advance", "Balance", "Dr Adv", "Uria", "Toll", "Trip P&L", "Cycle",
+            "Fair", "Advance", "Balance", "Dr Adv", "Uria", "Toll", "Trip P&L",
         ]
         for ot in items:
             rows.append([
                 ot.s_no, str(ot.trip_date), ot.vehicle_no, ot.from_location, ot.to_location,
                 ot.transporter_name, ot.fair, ot.advance, ot.balance,
-                ot.dr_advance_total, ot.uria, ot.toll_ext, ot.trip_profit_loss, ot.cycle_label or "",
+                ot.dr_advance_total, ot.uria, ot.toll_ext, ot.trip_profit_loss,
             ])
         num_cols = [7, 8, 9, 10, 11, 12, 13]
         f_tot = round(sum(x.fair for x in items), 2)
         tpl_tot = round(sum(x.trip_profit_loss for x in items), 2)
-        totals_row = ["", "", "", "", "", f"TOTAL ({len(items)})", f_tot, round(sum(x.advance for x in items), 2), round(sum(x.balance for x in items), 2), round(sum(x.dr_advance_total for x in items), 2), round(sum(x.uria for x in items), 2), round(sum(x.toll_ext for x in items), 2), tpl_tot, ""]
+        totals_row = ["", "", "", "", "", f"TOTAL ({len(items)})", f_tot, round(sum(x.advance for x in items), 2), round(sum(x.balance for x in items), 2), round(sum(x.dr_advance_total for x in items), 2), round(sum(x.uria for x in items), 2), round(sum(x.toll_ext for x in items), 2), tpl_tot]
         summary_line = f"Trips: {len(items)} | Total Fair: Rs. {f_tot:,.0f} | Total Trip P&L: Rs. {tpl_tot:,.0f}"
-
-    elif module == "own_cycles":
-        title = f"Round-Trip Cycles ({vehicle_no or 'All Vehicles'}) — FY {financial_year}"
-        items = await list_cycles(
-            vehicle_no=vehicle_no, financial_year=financial_year, search=search, _=user, db=db
-        )
-        headers = ["Vehicle", "Cycle", "Trip S.Nos", "Start KM", "End KM", "Total KM", "Rate", "KM*", "Diesel", "Bhatta", "Driver +/-", "Note"]
-        for c in items:
-            rows.append([
-                c.vehicle_no, c.cycle_label, ",".join(f"#{n}" for n in c.trip_s_nos),
-                c.start_km, c.end_km, c.total_km, c.km_rate, c.km_amount,
-                c.diesel_deduction, c.adjustment_amount, c.driver_settlement_amount, c.settlement_note or "",
-            ])
-        num_cols = [4, 5, 6, 7, 8, 9, 10, 11]
-        drv_tot = round(sum(c.driver_settlement_amount for c in items), 2)
-        km_tot = sum(c.total_km for c in items)
-        totals_row = ["TOTAL", f"{len(items)} cycles", "", "", "", km_tot, "", round(sum(c.km_amount for c in items), 2), round(sum(c.diesel_deduction for c in items), 2), round(sum(c.adjustment_amount for c in items), 2), drv_tot, ""]
-        summary_line = f"Cycles: {len(items)} | Total KM: {km_tot:,} | Net Driver +/-: Rs. {drv_tot:,.0f}"
 
     elif module == "own_expenses":
         title = f"Own Fleet Expenses ({vehicle_no or 'All Vehicles'}) — FY {financial_year}"

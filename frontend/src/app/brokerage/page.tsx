@@ -556,12 +556,12 @@ export default function BrokeragePage() {
                   `/reports/export-excel?financial_year=${encodeURIComponent(
                     fy
                   )}&format=buts`,
-                  `BUTS_${fy}_Backup.xlsx`
+                  `Beniwal_Logistics_${fy}_Backup.xlsx`
                 )
               }
             >
               <Download className="mr-2 h-4 w-4" />
-              BUTS Excel Backup
+              Full Excel Backup
             </Button>
             {canWrite && (
               <Button onClick={openNewTrip} className="bg-blue-600 hover:bg-blue-700">

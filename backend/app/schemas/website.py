@@ -33,7 +33,7 @@ class CorridorItem(BaseModel):
 
 class WebsiteSettingsPayload(BaseModel):
     company_name: str = Field(..., min_length=2, max_length=100)
-    short_name: str = Field(default="BUTS", min_length=1, max_length=24)
+    short_name: str = Field(default="Beniwal Logistics", min_length=1, max_length=24)
     domain: str = Field(..., min_length=3, max_length=100)
     tagline: str = Field(..., min_length=4, max_length=180)
     hero_badge: str = Field(default="", max_length=100)
@@ -101,7 +101,7 @@ class InquiryOut(InquiryCreate):
 DEFAULT_WEBSITE_SETTINGS: dict = {
     "key": "public_site",
     "company_name": "Beniwal Logistics",
-    "short_name": "BUTS",
+    "short_name": "Beniwal Logistics",
     "domain": "beniwallogistics.com",
     "tagline": "Pan-India Full Truckload, Port Container & Dedicated Fleet Solutions",
     "hero_badge": "beniwallogistics.com • Western Ports ↔ North India",
@@ -115,7 +115,7 @@ DEFAULT_WEBSITE_SETTINGS: dict = {
     "secondary_cta_label": "Call Dispatch",
     "about_title": "Direct Accountability from Loading Point to Unloading POD",
     "about_description": (
-        "Operating under BUTS (Beniwal United Transport Service), our dispatch desks in "
+        "Operating as Beniwal Logistics, our dispatch desks in "
         "Bhiwandi/Mumbai and Delhi NCR coordinate daily commercial placements for factories, "
         "freight forwarders, and distributors. Real-time route monitoring, GPS-equipped "
         "owned vehicles, and clean documentation keep your supply chain moving on schedule."

@@ -79,7 +79,7 @@ class _NumberedCanvas(canvas.Canvas):
         self.drawString(
             margin,
             7 * mm,
-            "Beniwal Logistics  |  BUTS Transport Business Management System  |  beniwallogistics.com",
+            "Beniwal Logistics  |  Transport Business Management System  |  beniwallogistics.com",
         )
         self.drawRightString(w - margin, 7 * mm, f"Page {self._pageNumber} of {total_pages}")
         self.restoreState()
@@ -101,7 +101,7 @@ def _create_doc(
         topMargin=12 * mm,
         bottomMargin=15 * mm,
         title=title,
-        author="Beniwal Logistics - BUTS TBMS",
+        author="Beniwal Logistics",
     )
     usable_w = pagesize[0] - 2 * margin
     return doc, usable_w
@@ -237,7 +237,7 @@ def _build_letterhead(
             [
                 [
                     Paragraph("BENIWAL LOGISTICS", st["brand"]),
-                    Paragraph("BUTS Transport ERP  &bull;  www.beniwallogistics.com", st["brand_sub"]),
+                    Paragraph("Transport Business ERP  &bull;  www.beniwallogistics.com", st["brand_sub"]),
                 ],
                 [
                     Paragraph(escape(report_title), st["doc_title"]),
@@ -579,53 +579,6 @@ def build_outstanding_statement_pdf(
     return buf.getvalue()
 
 
-def build_driver_cycle_pdf(cycle: dict) -> bytes:
-    """Generate Driver Round-Trip Settlement Slip PDF."""
-    buf = BytesIO()
-    doc, usable_w = _create_doc(buf, f"Driver Settlement {cycle['cycle_label']}", is_landscape=False)
-
-    story = _build_letterhead(
-        f"Driver Settlement — {cycle['vehicle_no']}",
-        usable_w,
-        f"Cycle: {cycle['cycle_label']}  |  Trips: {', '.join(f'#{s}' for s in cycle.get('trip_s_nos', []))}",
-    )
-    story.append(
-        _build_kpi_strip(
-            [
-                ("Total Distance", f"{cycle['total_km']:,} km", "blue"),
-                ("KM* Allowance", _inr(cycle["km_amount"], 0), "emerald"),
-                ("Diesel Deducted", _inr(cycle["diesel_deduction"], 0), "amber"),
-                ("Net Driver +/-", _inr(cycle["driver_settlement_amount"], 0), "rose" if cycle["driver_settlement_amount"] < 0 else "emerald"),
-            ],
-            usable_w,
-        )
-    )
-    story.append(Spacer(1, 4 * mm))
-    story.append(
-        _styled_table(
-            [
-                ["Settlement Component", "Value / Calculation"],
-                ["Linked Trip S.Nos", ", ".join(f"#{s}" for s in cycle.get("trip_s_nos", [])) or "—"],
-                ["Odometer Start KM", f"{cycle['start_km']:,}"],
-                ["Odometer End KM", f"{cycle['end_km']:,}"],
-                ["Total Distance Covered", f"{cycle['total_km']:,} km"],
-                ["KM Rate", f"Rs. {cycle['km_rate']}/km"],
-                ["KM* Gross Allowance", _inr(cycle["km_amount"])],
-                ["Diesel Deduction (-)", _inr(cycle["diesel_deduction"])],
-                ["Bhatta / Adjustments (+)", _inr(cycle["adjustment_amount"])],
-                ["NET DRIVER SETTLEMENT (+/-)", _inr(cycle["driver_settlement_amount"])],
-                ["Settlement Remark", cycle.get("settlement_note") or "—"],
-            ],
-            usable_w,
-            col_widths=[usable_w * 0.42, usable_w * 0.58],
-            right_cols=[1],
-            highlight_last_total=False,
-        )
-    )
-    doc.build(story, canvasmaker=_NumberedCanvas)
-    return buf.getvalue()
-
-
 def build_vehicle_pnl_pdf(pnl: dict) -> bytes:
     """Generate Landscape Vehicle-Wise Profit & Loss Statement PDF."""
     buf = BytesIO()
@@ -746,19 +699,14 @@ def build_pump_ledger_pdf(ledger: dict) -> bytes:
 
 
 def build_driver_report_pdf(report: dict, mode: str = "monthly", title_filter: str = "") -> bytes:
-    """Generate Monthly or Trip-Based Driver Performance & Settlement PDF."""
+    """Generate Monthly or Trip-Based Driver Expense & Performance PDF."""
     buf = BytesIO()
     summary = report["summary"]
     doc, usable_w = _create_doc(buf, f"Driver Report ({mode.title()})", is_landscape=True)
 
     if mode == "trip":
-        rows: List[List[str]] = [["S.No", "Date", "Vehicle", "Driver", "Route", "Dr Adv", "Cycle", "KM*", "Diesel", "Driver +/-"]]
+        rows: List[List[str]] = [["S.No", "Date", "Vehicle", "Driver", "Route", "Transporter", "Fair", "Dr Adv", "Uria", "Toll & Ext"]]
         for tr in report.get("trip_rows", []):
-            drv_set = (
-                _inr(tr["cycle_driver_settlement"], 0)
-                if tr.get("cycle_driver_settlement") is not None
-                else (f"(in {tr['cycle_label']})" if tr.get("cycle_label") else "—")
-            )
             rows.append(
                 [
                     str(tr["s_no"]),
@@ -766,11 +714,11 @@ def build_driver_report_pdf(report: dict, mode: str = "monthly", title_filter: s
                     tr["vehicle_no"],
                     tr["driver_name"],
                     f"{tr['from_location']} -> {tr['to_location']}",
+                    tr["transporter_name"],
+                    _inr(tr["fair"], 0),
                     _inr(tr["dr_advance_total"], 0),
-                    tr.get("cycle_label") or "—",
-                    _inr(tr["cycle_km_amount"], 0) if tr.get("cycle_km_amount") else "—",
-                    _inr(tr["cycle_diesel_deduction"], 0) if tr.get("cycle_diesel_deduction") else "—",
-                    drv_set,
+                    _inr(tr["uria"], 0) if tr.get("uria") else "—",
+                    _inr(tr["toll_ext"], 0) if tr.get("toll_ext") else "—",
                 ]
             )
         rows.append(
@@ -780,29 +728,26 @@ def build_driver_report_pdf(report: dict, mode: str = "monthly", title_filter: s
                 "",
                 f"TOTAL ({len(report.get('trip_rows', []))} trips)",
                 "",
-                _inr(summary["dr_advance_total"], 0),
                 "",
-                _inr(summary["km_amount"], 0),
-                _inr(summary["diesel_deduction_total"], 0),
-                _inr(summary["driver_settlement_total"], 0),
+                _inr(sum(tr["fair"] for tr in report.get("trip_rows", [])), 0),
+                _inr(summary["dr_advance_total"], 0),
+                _inr(summary["uria_total"], 0),
+                _inr(summary["toll_ext_total"], 0),
             ]
         )
     else:
-        rows = [["Month", "Vehicle", "Driver", "Trips", "Cycles", "KM", "KM*", "Dr Adv", "Diesel", "Driver +/-", "Pending"]]
+        rows = [["Month", "Vehicle", "Driver", "Salary", "Trips", "Dr Adv", "Uria", "Toll & Ext"]]
         for m in report.get("monthly_rows", []):
             rows.append(
                 [
                     m["month_label"],
                     m["vehicle_no"],
                     m["driver_name"],
+                    _inr(m["monthly_salary"], 0),
                     str(m["trip_count"]),
-                    str(m["cycle_count"]),
-                    f"{m['total_km']:,}",
-                    _inr(m["km_amount"], 0),
                     _inr(m["dr_advance_total"], 0),
-                    _inr(m["diesel_deduction"], 0),
-                    _inr(m["driver_settlement_amount"], 0),
-                    _inr(m["pending_amount"], 0),
+                    _inr(m["uria_total"], 0),
+                    _inr(m["toll_ext_total"], 0),
                 ]
             )
         rows.append(
@@ -810,30 +755,27 @@ def build_driver_report_pdf(report: dict, mode: str = "monthly", title_filter: s
                 "TOTAL",
                 "",
                 f"{summary['months_count']} months",
+                _inr(summary["monthly_salary_total"], 0),
                 str(summary["trip_count"]),
-                str(summary["cycle_count"]),
-                f"{summary['total_km']:,}",
-                _inr(summary["km_amount"], 0),
                 _inr(summary["dr_advance_total"], 0),
-                _inr(summary["diesel_deduction_total"], 0),
-                _inr(summary["driver_settlement_total"], 0),
-                _inr(summary["pending_settlement_total"], 0),
+                _inr(summary["uria_total"], 0),
+                _inr(summary["toll_ext_total"], 0),
             ]
         )
 
     story = _build_letterhead(
-        f"Driver {mode.title()} Settlement Report",
+        f"Driver {mode.title()} Report",
         usable_w,
         title_filter or "All Vehicles & Drivers",
     )
     story.append(
         _build_kpi_strip(
             [
-                ("Trips / Cycles", f"{summary['trip_count']} / {summary['cycle_count']}", "slate"),
-                ("Total Distance", f"{summary['total_km']:,} km", "blue"),
-                ("KM* Earned", _inr(summary["km_amount"], 0), "emerald"),
-                ("Driver Advances", _inr(summary["dr_advance_total"], 0), "amber"),
-                ("Net Driver +/-", _inr(summary["driver_settlement_total"], 0), "rose" if summary["driver_settlement_total"] < 0 else "emerald"),
+                ("Total Trips", f"{summary['trip_count']} ({summary['months_count']} mo)", "slate"),
+                ("Driver Advances", _inr(summary["dr_advance_total"], 0), "blue"),
+                ("Uria Total", _inr(summary["uria_total"], 0), "amber"),
+                ("Toll & Ext", _inr(summary["toll_ext_total"], 0), "rose"),
+                ("Monthly Salary Ref", _inr(summary["monthly_salary_total"], 0), "emerald"),
             ],
             usable_w,
         )

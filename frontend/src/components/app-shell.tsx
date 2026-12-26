@@ -40,7 +40,7 @@ const NAV_SECTIONS = [
     title: "Operations & Ledgers",
     items: [
       { href: "/brokerage", label: "Brokerage (#OP / $SP)", icon: ArrowLeftRight },
-      { href: "/own-fleet", label: "Own Fleet & Cycles", icon: Truck },
+      { href: "/own-fleet", label: "Own Fleet & Expenses", icon: Truck },
       { href: "/pump", label: "Pump & Diesel", icon: Fuel },
     ],
   },
@@ -67,7 +67,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/vehicles": "Vehicles & Compliance",
   "/masters": "Parties, Drivers & Routes",
   "/brokerage": "Brokerage Operations (#OP & $SP)",
-  "/own-fleet": "Own Fleet & Driver Cycles",
+  "/own-fleet": "Own Fleet & Expenses",
   "/pump": "Fuel Pump & Diesel Ledger",
   "/pnl": "Vehicle Profit & Loss",
   "/driver-reports": "Driver Reports (Monthly & Trip-Based)",
@@ -130,7 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const pageTitle = ROUTE_TITLES[pathname] || "BUTS TBMS";
+  const pageTitle = ROUTE_TITLES[pathname] || "Beniwal Logistics";
 
   return (
     <div className="flex min-h-screen bg-slate-50/70">
@@ -141,7 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Truck className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-bold tracking-tight text-white">BUTS TBMS</p>
+            <p className="text-sm font-bold tracking-tight text-white">Beniwal Logistics</p>
             <p className="text-[11px] text-slate-400">Transport Business ERP</p>
           </div>
         </div>
@@ -204,7 +204,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
                   <Truck className="h-4 w-4" />
                 </div>
-                <span className="text-sm font-bold text-white">BUTS TBMS</span>
+                <span className="text-sm font-bold text-white">Beniwal Logistics</span>
               </div>
               <Button
                 variant="ghost"
@@ -267,7 +267,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="flex items-center gap-2">
             <span className="hidden text-xs text-slate-500 sm:inline">
-              BUTS Bombay
+              Beniwal Logistics
             </span>
             <Badge
               variant="outline"

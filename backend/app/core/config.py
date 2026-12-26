@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Application settings loaded from environment / .env file."""
 
-    APP_NAME: str = "BUTS Transport Business Management System"
+    APP_NAME: str = "Beniwal Logistics — Transport Management System"
     ENVIRONMENT: str = "development"
     MONGODB_URL: str = "mongodb://localhost:27017"
     DATABASE_NAME: str = "buts_tbms"
@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     DEFAULT_ADMIN_USERNAME: str = "admin"
     DEFAULT_ADMIN_PASSWORD: str = "Admin@123"
-    DEFAULT_ADMIN_NAME: str = "BUTS Administrator"
+    DEFAULT_ADMIN_NAME: str = "Beniwal Logistics Admin"
 
     BOT_RATE_LIMIT_ENABLED: bool = True
     BOT_MIN_FORM_SECONDS: float = 1.5
