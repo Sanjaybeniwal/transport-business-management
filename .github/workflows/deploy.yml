@@ -49,8 +49,10 @@ jobs:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           DEPLOY_PATH: /var/www/transport-management-system
         run: |
+          EC2_HOST=$(printf '%s' "$EC2_HOST" | tr -d ' \t\r\n')
+          EC2_USER=$(printf '%s' "$EC2_USER" | tr -d ' \t\r\n')
           if [ -z "$EC2_HOST" ] || [ -z "$EC2_USER" ] || [ -z "$EC2_SSH_KEY" ]; then
-            echo "Missing required secrets: EC2_HOST, EC2_USER, or EC2_SSH_KEY"
+            echo "Missing required secrets: EC2_HOST (set=$([ -n "$EC2_HOST" ] && echo yes || echo no)), EC2_USER (set=$([ -n "$EC2_USER" ] && echo yes || echo no)), EC2_SSH_KEY (set=$([ -n "$EC2_SSH_KEY" ] && echo yes || echo no))"
             exit 1
           fi
 
@@ -81,10 +83,10 @@ jobs:
               except Exception:
                   pass
 
-          m = re.match(r"^(-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----)\s*(.*?)\s*(-----END [A-Z0-9 ]+PRIVATE KEY-----)$", raw, re.DOTALL)
+          m = re.search(r"(-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----)\s*(.*?)\s*(-----END [A-Z0-9 ]+PRIVATE KEY-----)", raw, re.DOTALL)
           if m:
               hdr, body, ftr = m.group(1), m.group(2), m.group(3)
-              if "\n" not in body.strip() and "Proc-Type:" not in body:
+              if "Proc-Type:" not in body and "DEK-Info:" not in body:
                   compact = re.sub(r"\s+", "", body)
                   wrapped = "\n".join(compact[i:i+64] for i in range(0, len(compact), 64))
                   raw = f"{hdr}\n{wrapped}\n{ftr}"
@@ -97,11 +99,14 @@ jobs:
               fh.write(raw)
           os.chmod(key_path, 0o600)
           PY
-          if ! ssh-keygen -y -P "" -f ~/.ssh/deploy_key >/dev/null 2>&1; then
-            echo "DIAGNOSTIC: ssh-keygen rejected EC2_SSH_KEY (lines=$(wc -l < ~/.ssh/deploy_key), has_begin=$(grep -c 'BEGIN .*PRIVATE KEY' ~/.ssh/deploy_key || true), has_end=$(grep -c 'END .*PRIVATE KEY' ~/.ssh/deploy_key || true)). Update EC2_SSH_KEY in GitHub Secrets with the full unencrypted .pem private key."
+          if ! KEY_ERR=$(ssh-keygen -y -P "" -f ~/.ssh/deploy_key 2>&1 >/dev/null); then
+            echo "DIAGNOSTIC: ssh-keygen rejected EC2_SSH_KEY (bytes=$(wc -c < ~/.ssh/deploy_key), lines=$(wc -l < ~/.ssh/deploy_key), has_begin=$(grep -c 'BEGIN .*PRIVATE KEY' ~/.ssh/deploy_key || true), has_end=$(grep -c 'END .*PRIVATE KEY' ~/.ssh/deploy_key || true), err=$KEY_ERR). Update EC2_SSH_KEY in GitHub Secrets with the full unencrypted .pem private key (or single-line base64 of the .pem)."
             exit 1
           fi
-          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          if ! ssh-keyscan -T 10 -H "$EC2_HOST" > ~/.ssh/known_hosts 2>/dev/null || [ ! -s ~/.ssh/known_hosts ]; then
+            echo "DIAGNOSTIC: ssh-keyscan could not reach $EC2_HOST on port 22. Check EC2_HOST and EC2 Security Group port 22."
+            exit 1
+          fi
 
           SSH_CMD="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
 
