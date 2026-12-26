@@ -55,11 +55,19 @@ jobs:
           fi
 
           mkdir -p ~/.ssh
-          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          if [ "$(wc -l < ~/.ssh/deploy_key)" -le 1 ] && grep -q '\\n' ~/.ssh/deploy_key; then
+            sed 's/\\n/\n/g' ~/.ssh/deploy_key > ~/.ssh/deploy_key.tmp && mv ~/.ssh/deploy_key.tmp ~/.ssh/deploy_key
+          fi
           chmod 600 ~/.ssh/deploy_key
+          if ! ssh-keygen -y -P "" -f ~/.ssh/deploy_key >/dev/null 2>&1; then
+            echo "ERROR: EC2_SSH_KEY secret is invalid or passphrase-protected. Paste the full unencrypted OpenSSH/PEM private key (including -----BEGIN ... PRIVATE KEY----- and -----END ... PRIVATE KEY----- lines, not .ppk or .pub)."
+            exit 1
+          fi
           ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
-          SSH_CMD="ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes"
+          SSH_CMD="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
 
           $SSH_CMD "$EC2_USER@$EC2_HOST" "mkdir -p $DEPLOY_PATH/frontend $DEPLOY_PATH/backend/uploads/pump_qr $DEPLOY_PATH/scripts"
 
