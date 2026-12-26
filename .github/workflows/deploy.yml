@@ -56,13 +56,49 @@ jobs:
 
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$EC2_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
-          if [ "$(wc -l < ~/.ssh/deploy_key)" -le 1 ] && grep -q '\\n' ~/.ssh/deploy_key; then
-            sed 's/\\n/\n/g' ~/.ssh/deploy_key > ~/.ssh/deploy_key.tmp && mv ~/.ssh/deploy_key.tmp ~/.ssh/deploy_key
-          fi
-          chmod 600 ~/.ssh/deploy_key
+          python3 - <<'PY'
+          import base64, os, re, sys
+
+          raw = os.environ.get("EC2_SSH_KEY", "").strip()
+          if (raw.startswith('"') and raw.endswith('"')) or (raw.startswith("'") and raw.endswith("'")):
+              raw = raw[1:-1].strip()
+          raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+          if "\n" not in raw and "\\n" in raw:
+              raw = raw.replace("\\n", "\n")
+
+          if "PuTTY-User-Key-File" in raw:
+              print("DIAGNOSTIC: EC2_SSH_KEY is a PuTTY .ppk file. Convert it to PEM/OpenSSH private key or use the .pem file.")
+              sys.exit(1)
+          if raw.startswith(("ssh-rsa ", "ssh-ed25519 ", "ecdsa-sha2-")):
+              print("DIAGNOSTIC: EC2_SSH_KEY is a public key (.pub), not a private key (.pem).")
+              sys.exit(1)
+
+          if "BEGIN " not in raw:
+              try:
+                  decoded = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("utf-8", errors="strict")
+                  if "BEGIN " in decoded and "PRIVATE KEY" in decoded:
+                      raw = decoded.replace("\r\n", "\n").replace("\r", "\n")
+              except Exception:
+                  pass
+
+          m = re.match(r"^(-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----)\s*(.*?)\s*(-----END [A-Z0-9 ]+PRIVATE KEY-----)$", raw, re.DOTALL)
+          if m:
+              hdr, body, ftr = m.group(1), m.group(2), m.group(3)
+              if "\n" not in body.strip() and "Proc-Type:" not in body:
+                  compact = re.sub(r"\s+", "", body)
+                  wrapped = "\n".join(compact[i:i+64] for i in range(0, len(compact), 64))
+                  raw = f"{hdr}\n{wrapped}\n{ftr}"
+
+          if not raw.endswith("\n"):
+              raw += "\n"
+
+          key_path = os.path.expanduser("~/.ssh/deploy_key")
+          with open(key_path, "w", encoding="utf-8") as fh:
+              fh.write(raw)
+          os.chmod(key_path, 0o600)
+          PY
           if ! ssh-keygen -y -P "" -f ~/.ssh/deploy_key >/dev/null 2>&1; then
-            echo "ERROR: EC2_SSH_KEY secret is invalid or passphrase-protected. Paste the full unencrypted OpenSSH/PEM private key (including -----BEGIN ... PRIVATE KEY----- and -----END ... PRIVATE KEY----- lines, not .ppk or .pub)."
+            echo "DIAGNOSTIC: ssh-keygen rejected EC2_SSH_KEY (lines=$(wc -l < ~/.ssh/deploy_key), has_begin=$(grep -c 'BEGIN .*PRIVATE KEY' ~/.ssh/deploy_key || true), has_end=$(grep -c 'END .*PRIVATE KEY' ~/.ssh/deploy_key || true)). Update EC2_SSH_KEY in GitHub Secrets with the full unencrypted .pem private key."
             exit 1
           fi
           ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
