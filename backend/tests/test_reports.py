@@ -186,3 +186,59 @@ def test_excel_import_export_and_all_pdfs(client: TestClient):
     p5 = client.get(f"/api/v1/reports/pdf/pump/{pumps[0]['id']}", headers=headers)
     assert p5.status_code == 200
     assert p5.content.startswith(b"%PDF-")
+
+
+def test_reset_database_data(client: TestClient):
+    headers = _auth(client, "admin_p6")
+    viewer_headers = _auth(client, "viewer_p6")
+
+    # Non-admin blocked
+    denied = client.post(
+        "/api/v1/reports/reset-data",
+        headers=viewer_headers,
+        json={"confirm_text": "RESET"},
+    )
+    assert denied.status_code == 403
+
+    # Wrong confirmation rejected without wiping data
+    bad_confirm = client.post(
+        "/api/v1/reports/reset-data",
+        headers=headers,
+        json={"confirm_text": "NOPE"},
+    )
+    assert bad_confirm.status_code == 400
+    assert len(client.get("/api/v1/brokerage-trips", headers=headers).json()["items"]) == 1
+
+    # Admin reset clears operational collections while preserving users
+    res = client.post(
+        "/api/v1/reports/reset-data",
+        headers=headers,
+        json={"confirm_text": "RESET"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "reset_complete"
+    assert body["deleted_counts"]["brokerage_trips"] == 1
+    assert body["deleted_counts"]["own_vehicle_trips"] == 1
+    assert body["total_deleted"] >= 5
+
+    # Data is gone, and admin user still works to re-import
+    assert client.get("/api/v1/brokerage-trips", headers=headers).json()["items"] == []
+    assert client.get("/api/v1/vehicles", headers=headers).json() == []
+    assert client.get("/api/v1/fuel-pumps", headers=headers).json() == []
+
+    sample_xlsx = _build_sample_workbook_bytes()
+    reimp = client.post(
+        "/api/v1/reports/import-excel?financial_year=2026-27",
+        headers=headers,
+        files={
+            "file": (
+                "BUTS 2026-27.xlsx",
+                sample_xlsx,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert reimp.status_code == 200
+    assert reimp.json()["counts"]["brokerage_trips_upserted"] == 1
+

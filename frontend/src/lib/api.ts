@@ -1008,6 +1008,23 @@ export interface ExcelImportResult {
   warnings: string[];
 }
 
+export interface DatabaseResetResult {
+  status: string;
+  deleted_counts: Record<string, number>;
+  total_deleted: number;
+}
+
+export async function resetDatabaseDataApi(payload: {
+  confirm_text: string;
+  include_credit_cards?: boolean;
+  include_km_rules?: boolean;
+}): Promise<DatabaseResetResult> {
+  return apiFetch<DatabaseResetResult>("/reports/reset-data", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function importExcelApi(
   file: File,
   financialYear = "2026-27"

@@ -1,10 +1,31 @@
 """Async MongoDB connection and index management."""
 
-from typing import Optional
+from typing import Dict, Optional
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from app.core.config import get_settings
 
 _client: Optional[AsyncIOMotorClient] = None
+
+OPERATIONAL_COLLECTIONS = (
+    "brokerage_trips",
+    "own_vehicle_trips",
+    "round_trip_cycles",
+    "vehicle_expenses",
+    "vehicle_fy_baselines",
+    "fuel_transactions",
+    "fuel_pumps",
+    "self_vehicle_balances",
+    "vehicles",
+    "parties",
+    "drivers",
+    "routes",
+)
+
+CREDIT_CARD_COLLECTIONS = (
+    "credit_card_transactions",
+    "credit_card_months",
+    "credit_cards",
+)
 
 
 def get_client() -> AsyncIOMotorClient:
@@ -57,6 +78,25 @@ async def ensure_indexes(db: AsyncIOMotorDatabase) -> None:
     await db.credit_card_transactions.create_index(
         [("card_id", 1), ("billing_month", 1), ("tx_date", -1)]
     )
+
+
+async def reset_operational_data(
+    db: AsyncIOMotorDatabase,
+    include_credit_cards: bool = False,
+    include_km_rules: bool = False,
+) -> Dict[str, int]:
+    """Delete documents from operational collections while preserving users and site settings."""
+    targets = list(OPERATIONAL_COLLECTIONS)
+    if include_credit_cards:
+        targets.extend(CREDIT_CARD_COLLECTIONS)
+    if include_km_rules:
+        targets.append("km_rate_rules")
+
+    deleted_counts: Dict[str, int] = {}
+    for col in targets:
+        res = await db[col].delete_many({})
+        deleted_counts[col] = int(res.deleted_count)
+    return deleted_counts
 
 
 async def close_client() -> None:

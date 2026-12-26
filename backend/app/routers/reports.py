@@ -5,7 +5,8 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from app.core.database import get_database
+from pydantic import BaseModel
+from app.core.database import get_database, reset_operational_data
 from app.core.deps import get_current_user, require_roles
 from app.routers.brokerage import list_brokerage_trips
 from app.routers.credit_cards import list_credit_cards
@@ -41,6 +42,36 @@ from app.services.pdf_service import (
 )
 
 router = APIRouter(prefix="/reports", tags=["Reports, Excel & PDF"])
+
+
+class ResetDatabaseRequest(BaseModel):
+    confirm_text: str
+    include_credit_cards: bool = False
+    include_km_rules: bool = False
+
+
+@router.post("/reset-data")
+async def reset_database_data(
+    payload: ResetDatabaseRequest,
+    _: dict = Depends(require_roles("admin")),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+) -> dict:
+    """Admin-only reset of operational ledger & master data before a fresh Excel upload."""
+    if payload.confirm_text.strip().upper() != "RESET":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Confirmation failed: type "RESET" to clear database data',
+        )
+    deleted_counts = await reset_operational_data(
+        db,
+        include_credit_cards=payload.include_credit_cards,
+        include_km_rules=payload.include_km_rules,
+    )
+    return {
+        "status": "reset_complete",
+        "deleted_counts": deleted_counts,
+        "total_deleted": sum(deleted_counts.values()),
+    }
 
 
 @router.post("/import-excel")

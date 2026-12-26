@@ -9,10 +9,12 @@ import {
   Upload,
   CheckCircle2,
   AlertTriangle,
+  Trash2,
 } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import { AppShell } from "@/components/app-shell";
 import {
+  DatabaseResetResult,
   downloadProtectedFile,
   ExcelImportResult,
   FuelPump,
@@ -20,6 +22,7 @@ import {
   listPumpsApi,
   listVehiclesApi,
   openProtectedPdf,
+  resetDatabaseDataApi,
   Vehicle,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -40,6 +43,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export default function ReportsPage() {
   const { user, loading } = useAuth();
@@ -47,6 +58,7 @@ export default function ReportsPage() {
   const canImport = Boolean(
     user && (user.role === "admin" || user.role === "accounts")
   );
+  const isAdmin = Boolean(user && user.role === "admin");
 
   const [fy, setFy] = useState("2026-27");
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -60,6 +72,11 @@ export default function ReportsPage() {
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ExcelImportResult | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState("");
+  const [includeCreditCards, setIncludeCreditCards] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetResult, setResetResult] = useState<DatabaseResetResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -95,10 +112,36 @@ export default function ReportsPage() {
     try {
       const res = await importExcelApi(importFile, fy === "ALL" ? "2026-27" : fy);
       setImportResult(res);
+      setResetResult(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Excel import failed");
     } finally {
       setImporting(false);
+    }
+  }
+
+  async function handleResetDatabase(e: React.FormEvent) {
+    e.preventDefault();
+    setResetting(true);
+    setError(null);
+    try {
+      const res = await resetDatabaseDataApi({
+        confirm_text: resetConfirmText,
+        include_credit_cards: includeCreditCards,
+      });
+      setResetResult(res);
+      setImportResult(null);
+      setVehicles([]);
+      setPumps([]);
+      setPnlVeh("");
+      setPumpId("");
+      setResetOpen(false);
+      setResetConfirmText("");
+      setIncludeCreditCards(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Database reset failed");
+    } finally {
+      setResetting(false);
     }
   }
 
@@ -218,14 +261,47 @@ export default function ReportsPage() {
                     onChange={(e) => setImportFile(e.target.files?.[0] || null)}
                     required
                   />
-                  <Button
-                    type="submit"
-                    disabled={!importFile || importing}
-                    className="bg-blue-600 hover:bg-blue-700"
-                  >
-                    {importing ? "Importing..." : "Import Workbook"}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="submit"
+                      disabled={!importFile || importing}
+                      className="bg-blue-600 hover:bg-blue-700"
+                    >
+                      {importing ? "Importing..." : "Import Workbook"}
+                    </Button>
+                    {isAdmin && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
+                        onClick={() => {
+                          setError(null);
+                          setResetConfirmText("");
+                          setResetOpen(true);
+                        }}
+                      >
+                        <Trash2 className="mr-1.5 h-4 w-4" />
+                        Reset Live Data
+                      </Button>
+                    )}
+                  </div>
                 </form>
+              )}
+
+              {resetResult && (
+                <div className="mt-4 space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs">
+                  <div className="flex items-center gap-1.5 font-semibold text-amber-900">
+                    <CheckCircle2 className="h-4 w-4 text-amber-700" />
+                    Database Reset Complete ({resetResult.total_deleted} records deleted)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(resetResult.deleted_counts).map(([k, v]) => (
+                      <Badge key={k} variant="outline" className="bg-white">
+                        {k}: {v}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {importResult && (
@@ -485,6 +561,67 @@ export default function ReportsPage() {
           </Card>
         </div>
       </div>
+
+      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-700">
+              <AlertTriangle className="h-5 w-5" />
+              Reset All Operational Data
+            </DialogTitle>
+            <DialogDescription>
+              This permanently deletes all imported &amp; operational records
+              (brokerage trips, own-fleet trips, cycles, expenses, FY baselines,
+              fuel pumps &amp; diesel transactions, self vehicle balances,
+              vehicles, parties, drivers, and routes) so you can upload a fresh
+              Excel workbook. User logins and website settings are preserved.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleResetDatabase} className="space-y-4">
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={includeCreditCards}
+                onChange={(e) => setIncludeCreditCards(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300"
+              />
+              Also delete Credit Card Manager cards, bills &amp; transactions
+            </label>
+            <div className="space-y-1.5">
+              <Label htmlFor="reset-confirm" className="text-xs font-medium">
+                Type <span className="font-mono font-bold text-red-700">RESET</span> to confirm
+              </Label>
+              <Input
+                id="reset-confirm"
+                value={resetConfirmText}
+                onChange={(e) => setResetConfirmText(e.target.value)}
+                placeholder="RESET"
+                autoComplete="off"
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setResetOpen(false)}
+                disabled={resetting}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  resetting || resetConfirmText.trim().toUpperCase() !== "RESET"
+                }
+                className="bg-red-600 text-white hover:bg-red-700"
+              >
+                {resetting ? "Deleting Data..." : "Delete All Data"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
